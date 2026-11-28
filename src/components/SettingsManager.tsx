@@ -19,8 +19,6 @@ import { useShortcut } from "../hooks/useShortcut";
 import { useSnackbar } from "../contexts/SnackbarContext";
 import type { SettingsState } from "../store/settings";
 
-// ── Helpers ───────────────────────────────────────────────────────────────
-
 function Row({ label, children }: { label: React.ReactNode; children: React.ReactNode }) {
   return (
     <Box sx={{ display: "flex", alignItems: "center", py: 0.8, px: 1, "&:not(:last-child)": { borderBottom: 1, borderColor: "divider" } }}>
@@ -29,8 +27,6 @@ function Row({ label, children }: { label: React.ReactNode; children: React.Reac
     </Box>
   );
 }
-
-// ── Component ─────────────────────────────────────────────────────────────
 
 export default function SettingsManager() {
   const { t } = useTranslation();
@@ -51,7 +47,7 @@ export default function SettingsManager() {
         notify(t("settings.registerFail", { shortcut: newVal }), "error");
       }
     }
-    await set(key as keyof SettingsState, newVal);
+    await set(key, newVal);
   }
 
   if (!settings) {
@@ -117,7 +113,7 @@ export default function SettingsManager() {
             </TableRow>
             <TableRow>
               <TableCell sx={{ borderBottom: "none" }}>{t("settings.reset")}</TableCell>
-              <TableCell sx={{ borderBottom: "none" }} colSpan={1}>
+              <TableCell sx={{ borderBottom: "none" }}>
                 <ShortcutField value={settings.resetSpeedShortcut} onChange={v => changeShortcut("resetSpeedShortcut", settings.resetSpeedShortcut, v, () => {
                   invoke("bridge_set_speed", { factor: 1.0 }); set("speed", 1.0);
                 })} />
@@ -144,7 +140,8 @@ export default function SettingsManager() {
                   <Typography variant="subtitle2" sx={{ fontWeight: 600, textTransform: "uppercase", letterSpacing: 0.5, color: "text.secondary" }}>
                     {t("settings.gears")}
                   </Typography>
-                </Box> </TableCell>
+                </Box>
+              </TableCell>
               <TableCell>{t("settings.shortcut")}</TableCell>
               <TableCell>{t("settings.multiplier")}</TableCell>
             </TableRow>
@@ -159,6 +156,7 @@ export default function SettingsManager() {
                     onChange={v => changeShortcut(`gear${gear}Shortcut` as keyof SettingsState, settings?.[`gear${gear}Shortcut` as keyof SettingsState] as string, v, () => {
                       const gs = (get(`gear${gear}Speed` as keyof SettingsState) as number) || 1;
                       invoke("bridge_set_speed", { factor: gs });
+                      set("speed", gs);
                     })}
                   />
                 </TableCell>
@@ -196,7 +194,7 @@ export default function SettingsManager() {
           }} />
         </Row>
         <Row label={<Box sx={{ display: "flex", alignItems: "center", gap: 0.5 }}><LanguageIcon sx={{ fontSize: 16, color: "text.secondary" }} />{t("settings.language")}</Box>}>
-          <Select size="small" value={settings.language} onChange={e => { const lng = e.target.value as "zh-CN" | "en-US"; set("language", lng); i18n.changeLanguage(lng); }} sx={{ minWidth: 100 }}>
+          <Select size="small" value={settings.language} onChange={e => { const lng = e.target.value as SettingsState["language"]; set("language", lng); i18n.changeLanguage(lng); }} sx={{ minWidth: 100 }}>
             <MenuItem value="zh-CN">中文（简体）</MenuItem>
             <MenuItem value="zh-TW">中文（繁體）</MenuItem>
             <MenuItem value="ja-JP">日本語</MenuItem>

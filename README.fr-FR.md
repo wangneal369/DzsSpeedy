@@ -40,7 +40,7 @@
   <a href="https://github.com/wangneal/DzsSpeedy/commits">
     <img src="https://img.shields.io/github/commit-activity/m/wangneal/DzsSpeedy?style=for-the-badge" alt="Activité des commits">
   </a>
-  <img src="https://img.shields.io/badge/language-C/C++-blue?style=for-the-badge">
+  <img src="https://img.shields.io/badge/language-Rust%20%2F%20C%2B%2B%20%2F%20TypeScript-blue?style=for-the-badge">
   <img src="https://img.shields.io/badge/License-GPLv3-green.svg?style=for-the-badge">
   <br/>
 </p>
@@ -113,7 +113,7 @@ DzsSpeedy ajuste la vitesse du jeu en hookant les fonctions de temps système Wi
 
 | Fonction | Bibliothèque | Rôle |
 |----------|-------------|------|
-| Sleep | user32.dll | Mise en veille du thread |
+| Sleep | kernel32.dll | Mise en veille du thread |
 | SetTimer | user32.dll | Crée des minuteurs basés sur les messages |
 | timeGetTime | winmm.dll | Récupère le temps de fonctionnement du système en ms |
 | GetTickCount | kernel32.dll | Récupère le temps de fonctionnement du système en ms |
@@ -145,7 +145,6 @@ DzsSpeedy utilise le code source des projets suivants. Merci à la communauté o
 - [minhook](https://github.com/TsudaKageyu/minhook) : Pour le hooking d'API
 - [tauri](https://tauri.app/) : Interface graphique
 - [MUI](https://mui.com/) : Bibliothèque de composants UI
-- [Ant Design](https://ant.design/) : Composant de panneau divisé
 
 Avertissement : DzsSpeedy est destiné uniquement à des fins éducatives et de recherche. Les utilisateurs assument tous les risques et responsabilités liés à l'utilisation de ce logiciel. L'auteur n'est pas responsable des pertes ou de la responsabilité juridique découlant de l'utilisation de ce logiciel.
 

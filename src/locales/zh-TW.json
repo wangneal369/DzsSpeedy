@@ -1,4 +1,8 @@
 {
+  "tray": {
+    "show": "顯示視窗",
+    "quit": "結束"
+  },
   "app": {
     "title": "鬥戰神遊戲加速器",
     "tabs": {
@@ -83,12 +87,15 @@
     "registerFail": "快速鍵 \"{{shortcut}}\" 註冊失敗"
   },
   "shortcut": {
-    "notSet": "未設定"
+    "notSet": "未設定",
+    "press": "按下快速鍵"
   },
   "about": {
     "title": "鬥戰神遊戲加速器",
     "description": "開源遊戲變速控制器",
     "author": "作者",
-    "license": "授權"
+    "license": "授權",
+    "version": "版本",
+    "system": "系統"
   }
 }

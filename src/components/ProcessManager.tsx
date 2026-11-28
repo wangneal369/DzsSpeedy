@@ -1,9 +1,8 @@
-import React, { useState, useEffect, useMemo, useRef } from "react";
+import React, { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import { useTranslation } from "react-i18next";
 import { invoke } from "@tauri-apps/api/core";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { useInterval } from "ahooks";
-import { Splitter } from "antd";
 import {
   Box, Paper, Typography, Avatar, Switch, TextField,
   Divider, Table, TableCell, TableHead, TableRow, Chip,
@@ -17,8 +16,6 @@ import SpeedPanel from "./SpeedPanel";
 import ProcessDetail from "./ProcessDetail";
 import { useSettings, useSpeed } from "../hooks/useSettings";
 import { useSnackbar } from "../contexts/SnackbarContext";
-
-// ── Types & constants ────────────────────────────────────────────────────
 
 interface ProcessInfo {
   pid: number;
@@ -74,8 +71,7 @@ async function invokeBridgeCommand(command: string, args: Record<string, unknown
   }
 }
 
-function ProcessIcon({ pid, icons }: { pid: number; icons: Record<number, string> }) {
-  const src = icons[pid];
+function ProcessIcon({ src }: { src?: string }) {
   if (src) return <Avatar src={src} variant="rounded" sx={{ width: 22, height: 22, flexShrink: 0, borderRadius: 0.5 }} />;
   return (
     <Avatar variant="rounded" sx={{ width: 22, height: 22, flexShrink: 0, bgcolor: "transparent", borderRadius: 0.5 }}>
@@ -84,12 +80,10 @@ function ProcessIcon({ pid, icons }: { pid: number; icons: Record<number, string
   );
 }
 
-// ── Memoized process table (isolated from speed state) ───────────────────
-
 const ProcessRow = React.memo(function ProcessRow({
-  p, speedState, icons, start, selected, onToggle, onSelect,
+  p, speedState, icon, start, selected, onToggle, onSelect,
 }: {
-  p: ProcessInfo; speedState?: SpeedState; icons: Record<number, string>; start: number; selected: boolean;
+  p: ProcessInfo; speedState?: SpeedState; icon?: string; start: number; selected: boolean;
   onToggle: (pid: number, arch: string) => void;
   onSelect: (pid: number) => void;
 }) {
@@ -110,7 +104,7 @@ const ProcessRow = React.memo(function ProcessRow({
     >
       <Typography variant="body2" color="text.secondary">{p.pid}</Typography>
       <Box sx={{ display: "flex", alignItems: "center", gap: 1.2, minWidth: 0 }}>
-        <ProcessIcon pid={p.pid} icons={icons} />
+        <ProcessIcon src={icon} />
         <Box sx={{ minWidth: 0 }}>
           <Typography variant="body2" noWrap sx={{ fontWeight: 500 }}>{p.name}</Typography>
           {p.window_title && <Typography variant="caption" noWrap sx={{ color: "text.disabled", display: "block", lineHeight: 1.2 }}>{p.window_title}</Typography>}
@@ -139,6 +133,8 @@ const ProcessRow = React.memo(function ProcessRow({
   prev.p.pid === next.p.pid &&
   prev.p.name === next.p.name &&
   prev.p.arch === next.p.arch &&
+  prev.p.window_title === next.p.window_title &&
+  prev.icon === next.icon &&
   prev.speedState?.phase === next.speedState?.phase &&
   prev.speedState?.error === next.speedState?.error &&
   prev.start === next.start &&
@@ -146,7 +142,7 @@ const ProcessRow = React.memo(function ProcessRow({
 );
 
 const ProcessTable = function ProcessTable({
-  processes, filtered, search, onSearch, icons, speedStates, selectedPid, onToggle, onSelect,
+  processes, filtered, search, onSearch, icons, speedStates, selectedPid, onToggle, onSelect, onVisiblePids,
 }: {
   processes: ProcessInfo[];
   filtered: ProcessInfo[];
@@ -157,10 +153,20 @@ const ProcessTable = function ProcessTable({
   selectedPid: number | null;
   onToggle: (pid: number, arch: string) => void;
   onSelect: (pid: number) => void;
+  onVisiblePids: (pids: number[]) => void;
 }) {
   const { t } = useTranslation();
   const scrollRef = useRef<HTMLDivElement>(null);
   const vz = useVirtualizer({ count: filtered.length, getScrollElement: () => scrollRef.current!, estimateSize: () => ROW_H, overscan: 12 });
+  const virtualItems = vz.getVirtualItems();
+  const visiblePidKey = virtualItems.map(vr => filtered[vr.index]?.pid).join(",");
+
+  useEffect(() => {
+    const pids = virtualItems
+      .map(vr => filtered[vr.index]?.pid)
+      .filter((pid): pid is number => typeof pid === "number");
+    if (pids.length > 0) onVisiblePids(pids);
+  }, [visiblePidKey, onVisiblePids]);
 
   return (
     <Paper elevation={0} sx={{ height: "100%", bgcolor: "background.paper", border: 1, borderColor: "divider", display: "flex", flexDirection: "column", overflow: "hidden" }}>
@@ -195,9 +201,21 @@ const ProcessTable = function ProcessTable({
 
         <Box ref={scrollRef} sx={{ flex: 1, overflow: "auto", position: "relative" }}>
           <div style={{ height: vz.getTotalSize(), width: 1 }} />
-          {vz.getVirtualItems().map(vr => (
-            <ProcessRow key={filtered[vr.index].pid} p={filtered[vr.index]} speedState={speedStates.get(filtered[vr.index].pid)} icons={icons} start={vr.start} selected={selectedPid === filtered[vr.index].pid} onToggle={onToggle} onSelect={onSelect} />
-          ))}
+          {virtualItems.map(vr => {
+            const proc = filtered[vr.index];
+            return (
+              <ProcessRow
+                key={proc.pid}
+                p={proc}
+                speedState={speedStates.get(proc.pid)}
+                icon={icons[proc.pid]}
+                start={vr.start}
+                selected={selectedPid === proc.pid}
+                onToggle={onToggle}
+                onSelect={onSelect}
+              />
+            );
+          })}
           {filtered.length === 0 && (
             <Box sx={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", flexDirection: "column", gap: 1 }}>
               <SearchIcon sx={{ color: "text.disabled", fontSize: 36 }} />
@@ -209,8 +227,6 @@ const ProcessTable = function ProcessTable({
     </Paper>
   );
 }
-
-// ── Component ────────────────────────────────────────────────────────────
 
 type BridgeStatus =
   | { state: "enabled" | "disabled" | "initializing" | "not_injected" }
@@ -279,6 +295,11 @@ export default function ProcessManager() {
   const bridgeOperationVersionRef = useRef(new Map<number, number>());
   const statusPollInFlightRef = useRef(false);
   const statusErrorRef = useRef(new Map<number, { detail: string; shownAt: number }>());
+  const mountedRef = useRef(true);
+  const requestedIconsRef = useRef(new Set<number>());
+  const iconQueueRef = useRef<number[]>([]);
+  const iconWorkersActiveRef = useRef(0);
+  const iconVersionRef = useRef(new Map<number, number>());
 
   function updateSpeedMap(updater: (current: Map<number, SpeedState>) => Map<number, SpeedState>) {
     const next = updater(speedMapRef.current);
@@ -291,6 +312,36 @@ export default function ProcessManager() {
     setProcesses(nextProcesses);
 
     const livePids = new Set(nextProcesses.map(process => process.pid));
+
+    // Evict icon state and invalidate in-flight icon requests for every departed PID
+    // so a later process reusing that PID does not inherit a stale icon.
+    let evictedAnyIcon = false;
+    for (const pid of requestedIconsRef.current) {
+      if (!livePids.has(pid)) {
+        requestedIconsRef.current.delete(pid);
+        iconVersionRef.current.set(pid, (iconVersionRef.current.get(pid) ?? 0) + 1);
+        evictedAnyIcon = true;
+      }
+    }
+    if (iconQueueRef.current.length > 0) {
+      iconQueueRef.current = iconQueueRef.current.filter(pid => livePids.has(pid));
+    }
+    if (evictedAnyIcon) {
+      setIcons(prev => {
+        let changed = false;
+        const next: Record<number, string> = {};
+        for (const [key, value] of Object.entries(prev)) {
+          const pid = Number(key);
+          if (livePids.has(pid)) {
+            next[pid] = value;
+          } else {
+            changed = true;
+          }
+        }
+        return changed ? next : prev;
+      });
+    }
+
     const stalePids = [...speedMapRef.current.keys()].filter(pid => !livePids.has(pid));
     if (stalePids.length === 0) return;
 
@@ -362,7 +413,6 @@ export default function ProcessManager() {
             return next;
           });
           const error = await invokeBridgeCommand("bridge_inject", { pid, arch });
-          console.log("[toggle] bridge_inject result:", error ?? "OK");
           if (error) {
             if (bridgeOutcomeNeedsStatus(error)) {
               notify(error, "warning", 10000);
@@ -449,14 +499,110 @@ export default function ProcessManager() {
     return processes.filter(p => p.name.toLowerCase().includes(q) || p.pid.toString().includes(q) || (p.window_title && p.window_title.toLowerCase().includes(q)));
   }, [processes, search]);
 
-  // Icons
+  // Lazy-load icons only for visible rows and the selected process with a shared 4-worker pool
+  const requestIcons = useCallback((pids: number[]) => {
+    const ICON_CONCURRENCY = 4;
+    let enqueued = false;
+    for (const pid of pids) {
+      if (requestedIconsRef.current.has(pid)) continue;
+      requestedIconsRef.current.add(pid);
+      iconQueueRef.current.push(pid);
+      enqueued = true;
+    }
+    if (!enqueued) return;
+
+    const spawnWorker = () => {
+      iconWorkersActiveRef.current += 1;
+      (async () => {
+        try {
+          while (mountedRef.current && iconQueueRef.current.length > 0) {
+            const pid = iconQueueRef.current.shift()!;
+            const version = iconVersionRef.current.get(pid) ?? 0;
+            const v = await invoke<string | null>("get_process_icon", { pid }).then(u => u ?? "").catch(() => "");
+            if (!mountedRef.current || (iconVersionRef.current.get(pid) ?? 0) !== version) continue;
+            setIcons(prev => (prev[pid] === v ? prev : { ...prev, [pid]: v }));
+          }
+        } finally {
+          iconWorkersActiveRef.current -= 1;
+          if (mountedRef.current && iconQueueRef.current.length > 0 && iconWorkersActiveRef.current < ICON_CONCURRENCY) {
+            spawnWorker();
+          }
+        }
+      })();
+    };
+
+    while (iconWorkersActiveRef.current < ICON_CONCURRENCY && iconQueueRef.current.length > 0) {
+      spawnWorker();
+    }
+  }, []);
+
   useEffect(() => {
-    const pids = processes.map(p => p.pid).filter(pid => !(pid in icons));
-    if (!pids.length) return;
-    const CONCURRENCY = 6; let i = 0;
-    async function worker() { while (i < pids.length) { const pid = pids[i++]; const v = await invoke<string | null>("get_process_icon", { pid }).then(u => u ?? "").catch(() => ""); setIcons(p => ({ ...p, [pid]: v })); } }
-    for (let w = 0; w < CONCURRENCY; w++) worker();
-  }, [processes]);
+    if (selectedPid !== null) requestIcons([selectedPid]);
+  }, [selectedPid, requestIcons]);
+
+  // Resizable split pane (replaces antd Splitter)
+  const splitContainerRef = useRef<HTMLDivElement>(null);
+  const splitCleanupRef = useRef<(() => void) | null>(null);
+  const [leftPct, setLeftPct] = useState(60);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      splitCleanupRef.current?.();
+      splitCleanupRef.current = null;
+    };
+  }, []);
+
+  const onSplitPointerDown = useCallback((event: React.PointerEvent<HTMLDivElement>) => {
+    if (event.button !== 0) return;
+    const container = splitContainerRef.current;
+    if (!container) return;
+    event.preventDefault();
+    splitCleanupRef.current?.();
+
+    const target = event.currentTarget;
+    const pointerId = event.pointerId;
+    try {
+      target.setPointerCapture(pointerId);
+    } catch {}
+
+    const onMove = (moveEvent: PointerEvent) => {
+      if (moveEvent.pointerId !== pointerId) return;
+      const rect = container.getBoundingClientRect();
+      if (rect.width <= 0) return;
+      const pct = ((moveEvent.clientX - rect.left) / rect.width) * 100;
+      setLeftPct(Math.min(75, Math.max(35, pct)));
+    };
+    const cleanup = () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onEnd);
+      window.removeEventListener("pointercancel", onEnd);
+      target.removeEventListener("lostpointercapture", onLostCapture);
+      if (target.hasPointerCapture(pointerId)) {
+        try {
+          target.releasePointerCapture(pointerId);
+        } catch {}
+      }
+      if (splitCleanupRef.current === cleanup) {
+        splitCleanupRef.current = null;
+      }
+    };
+    const onEnd = (endEvent: PointerEvent) => {
+      if (endEvent.pointerId !== pointerId) return;
+      cleanup();
+    };
+    const onLostCapture = (lostEvent: PointerEvent) => {
+      if (lostEvent.pointerId !== pointerId) return;
+      cleanup();
+    };
+
+    splitCleanupRef.current = cleanup;
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onEnd);
+    window.addEventListener("pointercancel", onEnd);
+    target.addEventListener("lostpointercapture", onLostCapture);
+  }, []);
 
   const selectedProcess = useMemo(() =>
     selectedPid ? processes.find(p => p.pid === selectedPid) ?? null : null,
@@ -537,19 +683,37 @@ export default function ProcessManager() {
   return (
     <Box sx={{ height: "calc(100vh - 48px)", display: "flex", flexDirection: "column", overflow: "hidden" }}>
       <SpeedPanel speed={speed} gears={gears} onChange={setSpeed} onCommit={commitSpeed} />
-      <Box sx={{ flex: 1, m: 1.5, overflow: "hidden" }}>
-        <Splitter style={{ height: "100%" }}>
-          <Splitter.Panel defaultSize="60%" min="300px">
-            <ProcessTable
-              processes={processes} filtered={filtered} search={search} onSearch={setSearch}
-              icons={icons} speedStates={speedMap} selectedPid={selectedPid}
-              onToggle={toggle} onSelect={setSelectedPid}
-            />
-          </Splitter.Panel>
-          <Splitter.Panel min="250px">
-            <ProcessDetail process={selectedProcess} speedState={selectedSpeedState} icons={icons} />
-          </Splitter.Panel>
-        </Splitter>
+      <Box ref={splitContainerRef} sx={{ flex: 1, m: 1.5, display: "flex", overflow: "hidden" }}>
+        <Box sx={{ width: `${leftPct}%`, minWidth: 300, height: "100%", overflow: "hidden" }}>
+          <ProcessTable
+            processes={processes} filtered={filtered} search={search} onSearch={setSearch}
+            icons={icons} speedStates={speedMap} selectedPid={selectedPid}
+            onToggle={toggle} onSelect={setSelectedPid} onVisiblePids={requestIcons}
+          />
+        </Box>
+        <Box
+          onPointerDown={onSplitPointerDown}
+          sx={{
+            width: 8,
+            flexShrink: 0,
+            cursor: "col-resize",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            "&:hover::after": { bgcolor: "primary.main" },
+            "&::after": {
+              content: '""',
+              width: 2,
+              height: 36,
+              borderRadius: 1,
+              bgcolor: "divider",
+              transition: "background-color 0.15s",
+            },
+          }}
+        />
+        <Box sx={{ flex: 1, minWidth: 250, height: "100%", overflow: "hidden" }}>
+          <ProcessDetail process={selectedProcess} speedState={selectedSpeedState} icons={icons} />
+        </Box>
       </Box>
     </Box>
   );

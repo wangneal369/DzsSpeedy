@@ -99,9 +99,7 @@ fn pipe_command(pipe: &str, cmd: &str) -> Result<String, String> {
     let h = match open_pipe(pipe) {
         Ok(h) => h,
         Err(error) => {
-            let line = format!("[bridge] {cmd} -> {error}");
-            eprintln!("{line}");
-            frontend_log(&line);
+            frontend_log(&format!("[bridge] {cmd} -> {error}"));
             return Err(error);
         }
     };
@@ -118,9 +116,7 @@ fn pipe_command(pipe: &str, cmd: &str) -> Result<String, String> {
             let _ = CloseHandle(h);
         }
         let error = outcome_unknown(cmd, &detail);
-        let line = format!("[bridge] {cmd} -> {error}");
-        eprintln!("{line}");
-        frontend_log(&line);
+        frontend_log(&format!("[bridge] {cmd} -> {error}"));
         return Err(error);
     }
 
@@ -156,24 +152,18 @@ fn pipe_command(pipe: &str, cmd: &str) -> Result<String, String> {
 
     if let Err(detail) = read_result {
         let error = outcome_unknown(cmd, &detail);
-        let line = format!("[bridge] {cmd} -> {error}");
-        eprintln!("{line}");
-        frontend_log(&line);
+        frontend_log(&format!("[bridge] {cmd} -> {error}"));
         return Err(error);
     }
     if response.is_empty() {
         let detail = format!("pipe read returned no data for {cmd}");
         let error = outcome_unknown(cmd, &detail);
-        let line = format!("[bridge] {cmd} -> {error}");
-        eprintln!("{line}");
-        frontend_log(&line);
+        frontend_log(&format!("[bridge] {cmd} -> {error}"));
         return Err(error);
     }
 
     let resp = String::from_utf8_lossy(&response).trim().to_string();
-    let line = format!("[bridge] {cmd} -> {resp}");
-    eprintln!("{line}");
-    frontend_log(&line);
+    frontend_log(&format!("[bridge] {cmd} -> {resp}"));
     Ok(resp)
 }
 
@@ -513,26 +503,11 @@ pub fn bridge32_shutdown() {
     }
 }
 
-// ── Per-arch inject / eject / enable / disable ──
-
 pub fn bridge64_inject(pid: u32) -> Result<(), String> {
     expect_ok(PIPE_64, &format!("INJECT {pid}"))
 }
 pub fn bridge32_inject(pid: u32) -> Result<(), String> {
     expect_ok(PIPE_32, &format!("INJECT {pid}"))
-}
-
-#[allow(dead_code)]
-pub fn bridge64_eject(pid: u32) -> bool {
-    pipe_command(PIPE_64, &format!("EJECT {pid}"))
-        .map(|r| r == "OK")
-        .unwrap_or(false)
-}
-#[allow(dead_code)]
-pub fn bridge32_eject(pid: u32) -> bool {
-    pipe_command(PIPE_32, &format!("EJECT {pid}"))
-        .map(|r| r == "OK")
-        .unwrap_or(false)
 }
 
 pub fn bridge64_enable(pid: u32) -> Result<(), String> {

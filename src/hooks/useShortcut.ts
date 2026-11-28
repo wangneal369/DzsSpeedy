@@ -30,34 +30,33 @@ export function useShortcut() {
     await GlobalShortcut.unregisterAll().catch(() => {});
     const s = await getAll();
 
-    const reg = register;
-    await reg(s.increaseSpeedShortcut as string, () => {
+    await register(s.increaseSpeedShortcut as string, () => {
       invoke<number | null>("bridge_get_speed").then(current => {
         const next = (current ?? 1) + ((get("increaseSpeedStep") as number) || 0.5);
         invoke("bridge_set_speed", { factor: next });
         set("speed", next);
       });
     });
-    await reg(s.decreaseSpeedShortcut as string, () => {
+    await register(s.decreaseSpeedShortcut as string, () => {
       invoke<number | null>("bridge_get_speed").then(current => {
         const next = Math.max(0.01, (current ?? 1) - ((get("decreaseSpeedStep") as number) || 0.5));
         invoke("bridge_set_speed", { factor: next });
         set("speed", next);
       });
     });
-    await reg(s.resetSpeedShortcut as string, () => {
+    await register(s.resetSpeedShortcut as string, () => {
       invoke("bridge_set_speed", { factor: 1.0 });
       set("speed", 1.0);
     });
     for (let i = 1; i <= 5; i++) {
       const shortcut = s[`gear${i}Shortcut` as keyof typeof s] as string | undefined;
-      if (shortcut) await reg(shortcut, () => {
+      if (shortcut) await register(shortcut, () => {
         const speed = (get(`gear${i}Speed` as keyof typeof s) as number) || 1;
         invoke("bridge_set_speed", { factor: speed });
         set("speed", speed);
       });
     }
-  }, [register, set, getAll]);
+  }, [register, get, set, getAll]);
 
   return { register, unregister, init };
 }

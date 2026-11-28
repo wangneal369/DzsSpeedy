@@ -1,4 +1,8 @@
 {
+  "tray": {
+    "show": "창 표시",
+    "quit": "종료"
+  },
   "app": {
     "title": "DzsSpeedy",
     "tabs": {
@@ -83,12 +87,15 @@
     "registerFail": "단축키 \"{{shortcut}}\" 등록 실패"
   },
   "shortcut": {
-    "notSet": "설정 안 됨"
+    "notSet": "설정 안 됨",
+    "press": "단축키 입력"
   },
   "about": {
     "title": "DzsSpeedy",
     "description": "오픈소스 게임 속도 컨트롤러",
     "author": "제작자",
-    "license": "라이선스"
+    "license": "라이선스",
+    "version": "버전",
+    "system": "시스템"
   }
 }

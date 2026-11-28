@@ -4,15 +4,14 @@ import { Box, Paper, Typography, Slider, ButtonBase, IconButton } from "@mui/mat
 import SpeedIcon from "@mui/icons-material/Speed";
 import RemoveIcon from "@mui/icons-material/Remove";
 import AddIcon from "@mui/icons-material/Add";
-// ── Speed mapping: slider [-999, 999] → speed [0.001, 1000], 1× at 0 ──
 
+// Speed mapping: slider [-999, 999] -> speed [0.001, 1000], 1x at 0
 export function toSpeed(v: number): number {
-  if (v <= 0) { return 1 + v * 0.001; }
-  else        { return 1 + v; }
+  return v <= 0 ? 1 + v * 0.001 : 1 + v;
 }
+
 export function toSlider(s: number): number {
-  if (s <= 1.0) return (s - 1) / 0.001;
-  else          return s - 1;
+  return s <= 1.0 ? (s - 1) / 0.001 : s - 1;
 }
 
 const SPEED_MIN = 0.001;
@@ -33,6 +32,7 @@ interface SpeedPanelProps {
 export default React.memo(function SpeedPanel({ speed, gears, onChange, onCommit }: SpeedPanelProps) {
   const { t } = useTranslation();
   const active = (g: number) => Math.abs(speed - g) < 0.001;
+  const activeGears = gears.filter(g => g > 0);
 
   const speedColor = speed > 1.01 ? "secondary.main" : speed < 0.99 ? "warning.main" : "primary.main";
 
@@ -108,15 +108,14 @@ export default React.memo(function SpeedPanel({ speed, gears, onChange, onCommit
         <Typography className="reset-label" variant="caption" sx={{ color: "text.disabled" }}>{t("speed.reset")}</Typography>
       </Box>
 
-      {/* ── Gear buttons ── */}
       <Box sx={{ display: "flex", alignItems: "stretch", borderTop: 1, borderColor: "divider" }}>
-        {gears.filter(g => g > 0).map((g, i) => (
+        {activeGears.map((g, i) => (
           <ButtonBase
             key={i}
             onClick={() => { onChange(g); onCommit(g); }}
             sx={{
               flex: 1, py: 1, flexDirection: "column", minWidth: 0,
-              borderRight: i < gears.filter(Boolean).length - 1 ? 1 : 0,
+              borderRight: i < activeGears.length - 1 ? 1 : 0,
               borderColor: "divider",
               bgcolor: active(g) ? (speed > 1.01 ? "rgba(0,131,143,0.08)" : speed < 0.99 ? "rgba(237,108,2,0.08)" : "rgba(92,107,192,0.06)") : "transparent",
               "&:hover": { bgcolor: "action.hover" },

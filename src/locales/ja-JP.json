@@ -1,4 +1,8 @@
 {
+  "tray": {
+    "show": "ウィンドウを表示",
+    "quit": "終了"
+  },
   "app": {
     "title": "DzsSpeedy",
     "tabs": {
@@ -83,12 +87,15 @@
     "registerFail": "ショートカット \"{{shortcut}}\" 登録失敗"
   },
   "shortcut": {
-    "notSet": "未設定"
+    "notSet": "未設定",
+    "press": "ショートカットを入力"
   },
   "about": {
     "title": "DzsSpeedy",
     "description": "オープンソースゲーム速度コントローラー",
     "author": "作者",
-    "license": "ライセンス"
+    "license": "ライセンス",
+    "version": "バージョン",
+    "system": "システム"
   }
 }

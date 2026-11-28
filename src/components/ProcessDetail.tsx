@@ -10,8 +10,6 @@ import WindowIcon from "@mui/icons-material/Window";
 import InfoOutlinedIcon from "@mui/icons-material/InfoOutlined";
 import ExtensionIcon from "@mui/icons-material/Extension";
 
-// ── Types ──────────────────────────────────────────────────────────────────
-
 interface ProcessInfo {
   pid: number;
   name: string;
@@ -42,11 +40,7 @@ interface ProcessDetailProps {
   icons: Record<number, string>;
 }
 
-// ── Constants ──────────────────────────────────────────────────────────────
-
 const MOD_ROW_H = 28;
-
-// ── Helpers ────────────────────────────────────────────────────────────────
 
 function fmtMem(kb: number): string {
   if (kb >= 1024 * 1024) return `${(kb / (1024 * 1024)).toFixed(2)} GB`;
@@ -65,8 +59,6 @@ function fmtHex(addr: number): string {
   return "0x" + addr.toString(16).toUpperCase().padStart(8, "0");
 }
 
-// ── Detail row ─────────────────────────────────────────────────────────────
-
 function DetailRow({ label, value }: { label: string; value: React.ReactNode }) {
   return (
     <Box sx={{ display: "flex", alignItems: "flex-start", mb: 1.5 }}>
@@ -77,8 +69,6 @@ function DetailRow({ label, value }: { label: string; value: React.ReactNode }) 
     </Box>
   );
 }
-
-// ── Module row ─────────────────────────────────────────────────────────────
 
 const ModuleRow = React.memo(function ModuleRow({
   m, start,
@@ -101,19 +91,18 @@ const ModuleRow = React.memo(function ModuleRow({
   );
 });
 
-// ── Component ──────────────────────────────────────────────────────────────
-
 export default function ProcessDetail({ process, speedState, icons }: ProcessDetailProps) {
   const { t } = useTranslation();
   const [modules, setModules] = useState<ModuleInfo[]>([]);
-  const [sortDir, setSortDir] = useState<'asc' | 'desc' | null>(null);
+  const [sortDir, setSortDir] = useState<"asc" | "desc" | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
 
   const sortedModules = useMemo(() => {
     if (!sortDir) return modules;
     const sorted = [...modules].sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()));
-    return sortDir === 'desc' ? sorted.reverse() : sorted;
+    return sortDir === "desc" ? sorted.reverse() : sorted;
   }, [modules, sortDir]);
+
   const vz = useVirtualizer({
     count: sortedModules.length,
     getScrollElement: () => scrollRef.current!,
@@ -121,7 +110,6 @@ export default function ProcessDetail({ process, speedState, icons }: ProcessDet
     overscan: 8,
   });
 
-  // Fetch modules when process changes
   useEffect(() => {
     if (process) {
       invoke<ModuleInfo[]>("get_process_modules", { pid: process.pid })
@@ -155,7 +143,6 @@ export default function ProcessDetail({ process, speedState, icons }: ProcessDet
       height: "100%", bgcolor: "background.paper", border: 1, borderColor: "divider",
       display: "flex", flexDirection: "column", overflow: "hidden",
     }}>
-      {/* Header */}
       <Box sx={{ px: 2, pt: 1.5, pb: 1, display: "flex", alignItems: "center", flexShrink: 0 }}>
         <InfoOutlinedIcon sx={{ color: "primary.main", fontSize: 18, mr: 1 }} />
         <Typography variant="caption" sx={{ fontWeight: 600, textTransform: "uppercase", letterSpacing: 1, color: "text.secondary" }}>
@@ -164,9 +151,7 @@ export default function ProcessDetail({ process, speedState, icons }: ProcessDet
       </Box>
       <Divider />
 
-      {/* Detail info (scrollable) */}
       <Box sx={{ px: 2, py: 2, overflow: "auto", flexShrink: 0, maxHeight: "45%" }}>
-        {/* Process icon + name */}
         <Box sx={{ display: "flex", alignItems: "center", gap: 1.5, mb: 2 }}>
           {icon ? (
             <Avatar src={icon} variant="rounded" sx={{ width: 40, height: 40, borderRadius: 1, flexShrink: 0 }} />
@@ -183,7 +168,6 @@ export default function ProcessDetail({ process, speedState, icons }: ProcessDet
 
         <Divider sx={{ mb: 2 }} />
 
-        {/* Detail fields */}
         <DetailRow label={t("process.detail.pid")} value={<Typography variant="body2">{process.pid}</Typography>} />
         <DetailRow label={t("process.detail.arch")} value={
           <Chip label={process.arch} size="small" sx={{ fontWeight: 600, fontSize: "0.7rem", bgcolor: archColor, color: "#fff" }} />
@@ -202,17 +186,16 @@ export default function ProcessDetail({ process, speedState, icons }: ProcessDet
 
         <Divider sx={{ my: 0.5 }} />
 
-        {/* Speed / injection status */}
         <DetailRow label={t("process.detail.speedStatus")} value={
           speedState?.phase === "initializing"
             ? <Chip label={t("process.detail.statusInitializing")} size="small" color="warning" sx={{ fontWeight: 600, fontSize: "0.7rem" }} />
             : speedState?.phase === "failed"
               ? <Chip label={t("process.detail.statusFailed")} size="small" color="error" sx={{ fontWeight: 600, fontSize: "0.7rem" }} />
               : speedState?.phase === "enabled"
-            ? <Chip label={t("process.detail.statusEnabled")} size="small" sx={{ fontWeight: 600, fontSize: "0.7rem", bgcolor: "success.main", color: "#fff" }} />
-              : speedState?.phase === "disabled"
-                ? <Chip label={t("process.detail.statusDisabled")} size="small" sx={{ fontWeight: 600, fontSize: "0.7rem", bgcolor: "text.disabled", color: "#fff" }} />
-                : <Chip label={t("process.detail.statusNotInjected")} size="small" variant="outlined" sx={{ fontWeight: 600, fontSize: "0.7rem" }} />
+                ? <Chip label={t("process.detail.statusEnabled")} size="small" sx={{ fontWeight: 600, fontSize: "0.7rem", bgcolor: "success.main", color: "#fff" }} />
+                : speedState?.phase === "disabled"
+                  ? <Chip label={t("process.detail.statusDisabled")} size="small" sx={{ fontWeight: 600, fontSize: "0.7rem", bgcolor: "text.disabled", color: "#fff" }} />
+                  : <Chip label={t("process.detail.statusNotInjected")} size="small" variant="outlined" sx={{ fontWeight: 600, fontSize: "0.7rem" }} />
         } />
         <DetailRow label={t("process.detail.injected")} value={
           <Typography variant="body2">
@@ -228,7 +211,6 @@ export default function ProcessDetail({ process, speedState, icons }: ProcessDet
         )}
       </Box>
 
-      {/* Modules section */}
       <Divider />
       <Box sx={{ px: 2, pt: 1, pb: 0.5, display: "flex", alignItems: "center", flexShrink: 0 }}>
         <ExtensionIcon sx={{ color: "secondary.main", fontSize: 16, mr: 1 }} />
@@ -240,17 +222,16 @@ export default function ProcessDetail({ process, speedState, icons }: ProcessDet
         </Typography>
       </Box>
 
-      {/* Modules table header */}
       <Box sx={{ px: 2, flexShrink: 0 }}>
         <Table size="small" sx={{ tableLayout: "fixed" }}>
           <colgroup><col /><col /><col width={90} /><col width={80} /></colgroup>
           <TableHead><TableRow>
             <TableCell
-              onClick={() => setSortDir(d => d === 'asc' ? 'desc' : d === 'desc' ? null : 'asc')}
+              onClick={() => setSortDir(d => d === "asc" ? "desc" : d === "desc" ? null : "asc")}
               sx={{ py: 0.5, cursor: "pointer", userSelect: "none", "&:hover": { color: "primary.main" } }}
             >
               {t("process.detail.moduleName")}
-              {sortDir === 'asc' ? ' ▲' : sortDir === 'desc' ? ' ▼' : ''}
+              {sortDir === "asc" ? " ▲" : sortDir === "desc" ? " ▼" : ""}
             </TableCell>
             <TableCell sx={{ py: 0.5 }}>{t("process.detail.modulePath")}</TableCell>
             <TableCell align="right" sx={{ py: 0.5 }}>{t("process.detail.moduleBase")}</TableCell>
@@ -260,7 +241,6 @@ export default function ProcessDetail({ process, speedState, icons }: ProcessDet
       </Box>
       <Divider />
 
-      {/* Modules virtualized list */}
       <Box ref={scrollRef} sx={{ flex: 1, overflow: "auto", position: "relative", px: 2 }}>
         <div style={{ height: vz.getTotalSize(), width: 1 }} />
         {vz.getVirtualItems().map(vr => (
@@ -268,9 +248,7 @@ export default function ProcessDetail({ process, speedState, icons }: ProcessDet
         ))}
         {sortedModules.length === 0 && (
           <Box sx={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center" }}>
-            <Typography variant="caption" color="text.disabled">
-              {process ? "—" : ""}
-            </Typography>
+            <Typography variant="caption" color="text.disabled">—</Typography>
           </Box>
         )}
       </Box>

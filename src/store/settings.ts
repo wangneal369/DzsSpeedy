@@ -1,4 +1,4 @@
-// ── Types ──────────────────────────────────────────────────────────────────
+import { Store } from "@tauri-apps/plugin-store";
 
 export interface SettingsState {
   [key: string]: string | number | boolean;
@@ -26,8 +26,6 @@ export interface SettingsState {
   speed: number;
 }
 
-// ── Defaults ──────────────────────────────────────────────────────────────
-
 export const DEFAULTS: SettingsState = {
   increaseSpeedShortcut: "Ctrl+Alt+ArrowUp",
   increaseSpeedStep: 0.5,
@@ -52,10 +50,6 @@ export const DEFAULTS: SettingsState = {
   speed: 1.0,
 };
 
-// ── Store (singleton) ─────────────────────────────────────────────────────
-
-import { Store } from "@tauri-apps/plugin-store";
-
 let _store: Store | null = null;
 
 async function getStore() {
@@ -67,13 +61,6 @@ export async function loadSettings(): Promise<SettingsState> {
   const store = await getStore();
   const saved = await store.get<SettingsState>("settings");
   return { ...DEFAULTS, ...saved } as SettingsState;
-}
-
-export async function getSetting<K extends keyof SettingsState>(key: K): Promise<SettingsState[K]> {
-  const store = await getStore();
-  const saved = await store.get<SettingsState>("settings");
-  const merged = { ...DEFAULTS, ...saved } as SettingsState;
-  return merged[key];
 }
 
 export async function setSetting<K extends keyof SettingsState>(key: K, value: SettingsState[K]) {

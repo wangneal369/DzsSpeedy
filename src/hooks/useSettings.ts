@@ -1,7 +1,6 @@
 import { useState, useCallback, useEffect } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { type SettingsState } from "../store/settings";
-import { loadSettings, setSetting } from "../store/settings";
+import { loadSettings, setSetting, type SettingsState } from "../store/settings";
 
 let _loaded = false;
 let _cache: SettingsState | null = null;
@@ -14,6 +13,11 @@ function emit<K extends keyof SettingsState>(key: K, value: SettingsState[K]) {
 export function useSettings() {
   const [settings, setSettings] = useState<SettingsState | null>(null);
 
+  const subscribe = useCallback((fn: (key: string, value: unknown) => void) => {
+    _listeners.add(fn);
+    return () => { _listeners.delete(fn); };
+  }, []);
+
   useEffect(() => {
     (async () => {
       if (!_loaded || !_cache) {
@@ -25,7 +29,7 @@ export function useSettings() {
     return subscribe((key, value) => {
       setSettings(prev => prev ? { ...prev, [key]: value } as SettingsState : null);
     });
-  }, []);
+  }, [subscribe]);
 
   const getAll = useCallback(async (): Promise<SettingsState> => {
     const s = await loadSettings();
@@ -45,16 +49,10 @@ export function useSettings() {
     await setSetting(key, value);
   }, []);
 
-  const subscribe = useCallback((fn: (key: string, value: unknown) => void) => {
-    _listeners.add(fn);
-    return () => { _listeners.delete(fn); };
-  }, []);
-
   return { settings, getAll, get, set, subscribe };
 }
 
-/** Listen to a specific key and call onChange when it changes */
-export function useSettingsValue<K extends keyof SettingsState>(
+function useSettingsValue<K extends keyof SettingsState>(
   key: K,
   onChange: (value: SettingsState[K]) => void,
 ) {

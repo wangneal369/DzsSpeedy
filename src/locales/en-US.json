@@ -69,7 +69,8 @@
     }
   },
   "shortcut": {
-    "notSet": "Not set"
+    "notSet": "Not set",
+    "press": "Press shortcut"
   },
   "settings": {
     "loading": "Loading settings…",

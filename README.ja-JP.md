@@ -40,7 +40,7 @@
   <a href="https://github.com/wangneal/DzsSpeedy/commits">
     <img src="https://img.shields.io/github/commit-activity/m/wangneal/DzsSpeedy?style=for-the-badge" alt="コミットアクティビティ">
   </a>
-  <img src="https://img.shields.io/badge/language-C/C++-blue?style=for-the-badge">
+  <img src="https://img.shields.io/badge/language-Rust%20%2F%20C%2B%2B%20%2F%20TypeScript-blue?style=for-the-badge">
   <img src="https://img.shields.io/badge/License-GPLv3-green.svg?style=for-the-badge">
   <br/>
 </p>
@@ -113,7 +113,7 @@ DzsSpeedy は以下の Windows システム時間関数をフックすること�
 
 | 関数 | ライブラリ | 機能 |
 |----------|---------|---------|
-| Sleep | user32.dll | スレッドスリープ |
+| Sleep | kernel32.dll | スレッドスリープ |
 | SetTimer | user32.dll | メッセージベースのタイマーを作成 |
 | timeGetTime | winmm.dll | システム起動後の経過ミリ秒を取得 |
 | GetTickCount | kernel32.dll | システム起動後の経過ミリ秒を取得 |
@@ -145,7 +145,6 @@ DzsSpeedy は以下のプロジェクトのソースコードを使用してい�
 - [minhook](https://github.com/TsudaKageyu/minhook): APIフック用
 - [tauri](https://tauri.app/): GUI
 - [MUI](https://mui.com/): UIコンポーネントライブラリ
-- [Ant Design](https://ant.design/): UI分割パネルコンポーネント
 
 免責事項: DzsSpeedy は教育および研究目的のみを目的としています。ユーザーは本ソフトウェアの使用に関連するすべてのリスクと責任を負うものとします。作者は本ソフトウェアの使用に起因するいかなる損失または法的責任についても責任を負いません。
 

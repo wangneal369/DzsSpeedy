@@ -1,14 +1,12 @@
 import { useState, useEffect, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { getVersion } from "@tauri-apps/api/app";
-import { ThemeProvider, createTheme, CssBaseline, Box, Tabs, Tab, Typography, Paper, Switch, Chip } from "@mui/material";
+import { ThemeProvider, createTheme, CssBaseline, Box, Tabs, Tab, Typography, Paper, Chip } from "@mui/material";
 import CheckCircleIcon from "@mui/icons-material/CheckCircle";
 import ErrorIcon from "@mui/icons-material/Error";
 import SpeedIcon from "@mui/icons-material/Speed";
 import SettingsIcon from "@mui/icons-material/Settings";
 import InfoIcon from "@mui/icons-material/Info";
-import DarkModeIcon from "@mui/icons-material/DarkMode";
-import LightModeIcon from "@mui/icons-material/LightMode";
 import TitleBar from "./components/TitleBar";
 import appIcon from "../src-tauri/icons/icon.png";
 import ProcessManager from "./components/ProcessManager";
@@ -33,12 +31,6 @@ function App() {
   const [gpuName, setGpuName] = useState("");
   const [gpuUsedMb, setGpuUsedMb] = useState(0);
   const [gpuTotalMb, setGpuTotalMb] = useState(0);
-  const [darkMode, setDarkMode] = useState(true);
-
-  // Sync Blueprint dark mode class
-  useEffect(() => {
-    document.body.classList.toggle("bp5-dark", darkMode);
-  }, [darkMode]);
 
   const theme = useMemo(() => createTheme({
     palette: {
@@ -63,7 +55,7 @@ function App() {
         },
       },
     },
-  }), [darkMode]);
+  }), []);
 
   const { init } = useShortcut();
   useEffect(() => { init(); }, [init]);
@@ -116,18 +108,13 @@ function App() {
             </Tabs>
             <Box sx={{ flex: 1 }} />
 
-            <Box sx={{ display: "flex", flexDirection: "column", gap: 0.5, px: 1, pb: 0.5 }}>
+            <Box sx={{ display: "flex", flexDirection: "column", gap: 0.5, px: 1, pb: 1 }}>
               <BridgeChip ok={b64} label="B64" />
               <BridgeChip ok={b32} label="B32" />
             </Box>
-
-            <Box sx={{ display: "flex", alignItems: "center", justifyContent: "center", pb: 1 }}>
-              {darkMode ? <DarkModeIcon sx={{ fontSize: 14, color: "text.secondary" }} /> : <LightModeIcon sx={{ fontSize: 14, color: "text.secondary" }} />}
-              <Switch size="small" checked={darkMode} onChange={(_, v) => setDarkMode(v)} />
-            </Box>
           </Box>
 
-          <Box sx={{ width: "calc(100vw - 72px)", display: "flex", flexDirection: "column", overflow: "hidden "}}>
+          <Box sx={{ width: "calc(100vw - 72px)", display: "flex", flexDirection: "column", overflow: "hidden" }}>
             {tab === 0 && <ProcessManager />}
 
             {tab === 1 && <SettingsManager />}
@@ -183,7 +170,7 @@ function BridgeChip({ ok, label }: { ok: boolean | null; label: string }) {
   return (
     <Chip
       icon={ok === null ? undefined : ok ? <CheckCircleIcon /> : <ErrorIcon />}
-      label={ok === null ? label : ok ? label : label}
+      label={label}
       size="small"
       color={ok === null ? "default" : ok ? "success" : "error"}
       variant="filled"

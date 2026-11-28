@@ -69,7 +69,8 @@
     }
   },
   "shortcut": {
-    "notSet": "未设置"
+    "notSet": "未设置",
+    "press": "按下快捷键"
   },
   "settings": {
     "loading": "加载设置中…",

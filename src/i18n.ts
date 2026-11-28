@@ -7,6 +7,7 @@ import koKR from "./locales/ko-KR.json";
 import deDE from "./locales/de-DE.json";
 import frFR from "./locales/fr-FR.json";
 import enUS from "./locales/en-US.json";
+import { loadSettings } from "./store/settings";
 
 i18n.use(initReactI18next).init({
   resources: {
@@ -23,14 +24,18 @@ i18n.use(initReactI18next).init({
   interpolation: { escapeValue: false },
 });
 
+document.documentElement.lang = i18n.language;
+i18n.on("languageChanged", lng => {
+  document.documentElement.lang = lng;
+});
+
 // Sync language from persisted settings on startup
-(async () => {
-  const { load } = await import("@tauri-apps/plugin-store");
-  const store = await load("settings.json");
-  const saved = await store.get<{ language?: string }>("settings");
-  if (saved?.language && saved.language !== i18n.language) {
-    i18n.changeLanguage(saved.language);
-  }
-})();
+loadSettings()
+  .then(saved => {
+    if (saved.language && saved.language !== i18n.language) {
+      i18n.changeLanguage(saved.language);
+    }
+  })
+  .catch(() => {});
 
 export default i18n;

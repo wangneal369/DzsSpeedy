@@ -40,7 +40,7 @@
   <a href="https://github.com/wangneal/DzsSpeedy/commits">
     <img src="https://img.shields.io/github/commit-activity/m/wangneal/DzsSpeedy?style=for-the-badge" alt="Commit-Aktivität">
   </a>
-  <img src="https://img.shields.io/badge/language-C/C++-blue?style=for-the-badge">
+  <img src="https://img.shields.io/badge/language-Rust%20%2F%20C%2B%2B%20%2F%20TypeScript-blue?style=for-the-badge">
   <img src="https://img.shields.io/badge/License-GPLv3-green.svg?style=for-the-badge">
   <br/>
 </p>
@@ -113,7 +113,7 @@ DzsSpeedy passt die Spielgeschwindigkeit durch Hooking der folgenden Windows-Zei
 
 | Funktion | Bibliothek | Zweck |
 |----------|-----------|-------|
-| Sleep | user32.dll | Thread-Sleep |
+| Sleep | kernel32.dll | Thread-Sleep |
 | SetTimer | user32.dll | Erstellt nachrichtengestützte Timer |
 | timeGetTime | winmm.dll | Ruft die Systemlaufzeit in Millisekunden ab |
 | GetTickCount | kernel32.dll | Ruft die Systemlaufzeit in Millisekunden ab |
@@ -145,7 +145,6 @@ DzsSpeedy verwendet Quellcode aus den folgenden Projekten. Dank an die Open-Sour
 - [minhook](https://github.com/TsudaKageyu/minhook): Für API-Hooking
 - [tauri](https://tauri.app/): GUI
 - [MUI](https://mui.com/): UI-Komponentenbibliothek
-- [Ant Design](https://ant.design/): UI-Splitter-Komponente
 
 Haftungsausschluss: DzsSpeedy ist ausschließlich für Bildungs- und Forschungszwecke bestimmt. Die Nutzer übernehmen alle Risiken und Haftungen im Zusammenhang mit der Nutzung dieser Software. Der Autor ist nicht verantwortlich für Verluste oder rechtliche Haftung, die sich aus der Nutzung dieser Software ergeben.
 

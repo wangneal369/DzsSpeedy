@@ -40,7 +40,7 @@
   <a href="https://github.com/wangneal/DzsSpeedy/commits">
     <img src="https://img.shields.io/github/commit-activity/m/wangneal/DzsSpeedy?style=for-the-badge" alt="提交活跃度">
   </a>
-  <img src="https://img.shields.io/badge/language-C/C++-blue?style=for-the-badge">
+  <img src="https://img.shields.io/badge/language-Rust%20%2F%20C%2B%2B%20%2F%20TypeScript-blue?style=for-the-badge">
   <img src="https://img.shields.io/badge/License-GPLv3-green.svg?style=for-the-badge">
   <br/>
 </p>
@@ -114,7 +114,7 @@ DzsSpeedy 通过 Hook 以下 Windows 系统时间函数来实现游戏速度调�
 
 |函数名	| 所属库 |	功能 |
 |--------|----------|------------------|
-|Sleep|user32.dll|线程休眠|
+|Sleep|kernel32.dll|线程休眠|
 |SetTimer|user32.dll|创建基于消息的计时器|
 |timeGetTime | winmm.dll	| 获取系统启动后经过的毫秒数 |
 |GetTickCount | kernel32.dll	| 获取系统启动后经过的毫秒数 |
@@ -146,7 +146,6 @@ DzsSpeedy使用到以下项目的源码，感谢开源社区的力量，如果Dz
 - [minhook](https://github.com/TsudaKageyu/minhook): 用于API Hook
 - [tauri](https://tauri.app/): GUI
 - [MUI](https://mui.com/): UI 组件库
-- [Ant Design](https://ant.design/): UI 分割面板组件
 
 免责声明: DzsSpeedy 仅用于教育和研究目的。用户应自行承担使用本软件的所有风险和责任。作者不对因使用本软件导致的任何损失或法律责任负责。
 

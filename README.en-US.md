@@ -40,7 +40,7 @@
   <a href="https://github.com/wangneal/DzsSpeedy/commits">
     <img src="https://img.shields.io/github/commit-activity/m/wangneal/DzsSpeedy?style=for-the-badge" alt="Commit Activity">
   </a>
-  <img src="https://img.shields.io/badge/language-C/C++-blue?style=for-the-badge">
+  <img src="https://img.shields.io/badge/language-Rust%20%2F%20C%2B%2B%20%2F%20TypeScript-blue?style=for-the-badge">
   <img src="https://img.shields.io/badge/License-GPLv3-green.svg?style=for-the-badge">
   <br/>
 </p>
@@ -113,7 +113,7 @@ DzsSpeedy adjusts game speed by hooking the following Windows system time functi
 
 | Function | Library | Purpose |
 |----------|---------|---------|
-| Sleep | user32.dll | Thread sleep |
+| Sleep | kernel32.dll | Thread sleep |
 | SetTimer | user32.dll | Creates message-based timers |
 | timeGetTime | winmm.dll | Retrieves system uptime in milliseconds |
 | GetTickCount | kernel32.dll | Retrieves system uptime in milliseconds |
@@ -145,7 +145,6 @@ DzsSpeedy uses source code from the following projects. Thanks to the open-sourc
 - [minhook](https://github.com/TsudaKageyu/minhook): For API hooking
 - [tauri](https://tauri.app/): GUI framework
 - [MUI](https://mui.com/): UI component library
-- [Ant Design](https://ant.design/): UI splitter component
 
 Disclaimer: DzsSpeedy is intended for educational and research purposes only. Users assume all risks and liabilities associated with the use of this software. The author is not responsible for any loss or legal liability arising from the use of this software.
 

@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Mutex, OnceLock};
 
 use serde::Serialize;
@@ -27,9 +27,6 @@ use windows::Win32::UI::WindowsAndMessaging::{
     GetWindowThreadProcessId, IsWindowVisible, DI_NORMAL,
 };
 
-// ---------------------------------------------------------------------------
-// Cache: stores heavy-to-fetch per-process data, keyed by PID
-// ---------------------------------------------------------------------------
 struct CachedInfo {
     arch: String,
     window_title: Option<String>,
@@ -75,17 +72,11 @@ fn cache_set(
     }
 }
 
-// ---------------------------------------------------------------------------
-// Icon cache — stores extracted base64 BMP data URIs, keyed by PID
-// ---------------------------------------------------------------------------
 fn icon_cache() -> &'static Mutex<HashMap<u32, Option<String>>> {
     static ICON_CACHE: OnceLock<Mutex<HashMap<u32, Option<String>>>> = OnceLock::new();
     ICON_CACHE.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
-// ---------------------------------------------------------------------------
-// Public types
-// ---------------------------------------------------------------------------
 #[derive(Debug, Clone, Serialize)]
 pub struct ProcessInfo {
     pub pid: u32,
@@ -105,17 +96,19 @@ pub struct ModuleInfo {
     pub size: u32,
 }
 
-// ---------------------------------------------------------------------------
-// Module enumeration for a single process
-// ---------------------------------------------------------------------------
+struct ProcessDetails {
+    arch: String,
+    memory_kb: u64,
+    exe_path: Option<String>,
+    admin: bool,
+}
+
 pub fn enumerate_modules(pid: u32) -> Vec<ModuleInfo> {
     let mut modules = Vec::new();
 
-    let snapshot = unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPMODULE, pid) };
-    if snapshot.is_err() {
+    let Ok(snapshot) = (unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPMODULE, pid) }) else {
         return modules;
-    }
-    let snapshot = snapshot.unwrap();
+    };
 
     let mut entry = MODULEENTRY32W {
         dwSize: std::mem::size_of::<MODULEENTRY32W>() as u32,
@@ -150,17 +143,12 @@ pub fn enumerate_modules(pid: u32) -> Vec<ModuleInfo> {
     modules
 }
 
-// ---------------------------------------------------------------------------
-// Fast enumeration — snapshot-only, merges cached heavy data
-// ---------------------------------------------------------------------------
 pub fn enumerate_processes_fast() -> Vec<ProcessInfo> {
     let mut processes = Vec::new();
 
-    let snapshot = unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) };
-    if snapshot.is_err() {
+    let Ok(snapshot) = (unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) }) else {
         return processes;
-    }
-    let snapshot = snapshot.unwrap();
+    };
 
     let mut entry = PROCESSENTRY32W {
         dwSize: std::mem::size_of::<PROCESSENTRY32W>() as u32,
@@ -175,8 +163,7 @@ pub fn enumerate_processes_fast() -> Vec<ProcessInfo> {
                 .to_string();
 
             if !name.is_empty() {
-                // Refresh architecture on every fast pass. Architecture is cheap to
-                // query and PID reuse must never inherit a stale x86/x64 result.
+                // Refresh architecture on every pass so PID reuse never inherits a stale arch.
                 if let Some(cached) = cache_get(pid) {
                     let arch = detect_arch(pid);
                     cache_set(
@@ -197,19 +184,23 @@ pub fn enumerate_processes_fast() -> Vec<ProcessInfo> {
                         admin: cached.admin,
                     });
                 } else {
-                    // New process — eagerly fetch arch + exe path + admin (cheapest), defer memory+title
-                    let arch = detect_arch(pid);
-                    let exe_path = get_exe_path(pid);
-                    let admin = is_admin(pid);
-                    cache_set(pid, arch.clone(), None, 0, exe_path.clone(), admin);
+                    let details = query_process_details(pid, false);
+                    cache_set(
+                        pid,
+                        details.arch.clone(),
+                        None,
+                        0,
+                        details.exe_path.clone(),
+                        details.admin,
+                    );
                     processes.push(ProcessInfo {
                         pid,
                         name,
-                        arch,
+                        arch: details.arch,
                         window_title: None,
                         memory_kb: 0,
-                        exe_path,
-                        admin,
+                        exe_path: details.exe_path,
+                        admin: details.admin,
                     });
                 }
             }
@@ -224,17 +215,15 @@ pub fn enumerate_processes_fast() -> Vec<ProcessInfo> {
     processes
 }
 
-// ---------------------------------------------------------------------------
-// Full enumeration — opens handles, reads memory, updates cache
-// ---------------------------------------------------------------------------
 pub fn enumerate_processes_full() -> Vec<ProcessInfo> {
     let mut processes = Vec::new();
 
-    let snapshot = unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) };
-    if snapshot.is_err() {
+    let Ok(snapshot) = (unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) }) else {
         return processes;
-    }
-    let snapshot = snapshot.unwrap();
+    };
+
+    // Single EnumWindows pass for all processes instead of O(processes * windows).
+    let mut window_titles = collect_window_titles();
 
     let mut entry = PROCESSENTRY32W {
         dwSize: std::mem::size_of::<PROCESSENTRY32W>() as u32,
@@ -249,29 +238,26 @@ pub fn enumerate_processes_full() -> Vec<ProcessInfo> {
                 .to_string();
 
             if !name.is_empty() {
-                let arch = detect_arch(pid);
-                let window_title = find_window_title(pid);
-                let memory_kb = get_memory_kb(pid);
-                let exe_path = get_exe_path(pid);
-                let admin = is_admin(pid);
+                let details = query_process_details(pid, true);
+                let window_title = window_titles.remove(&pid);
 
                 cache_set(
                     pid,
-                    arch.clone(),
+                    details.arch.clone(),
                     window_title.clone(),
-                    memory_kb,
-                    exe_path.clone(),
-                    admin,
+                    details.memory_kb,
+                    details.exe_path.clone(),
+                    details.admin,
                 );
 
                 processes.push(ProcessInfo {
                     pid,
                     name,
-                    arch,
+                    arch: details.arch,
                     window_title,
-                    memory_kb,
-                    exe_path,
-                    admin,
+                    memory_kb: details.memory_kb,
+                    exe_path: details.exe_path,
+                    admin: details.admin,
                 });
             }
 
@@ -282,8 +268,7 @@ pub fn enumerate_processes_full() -> Vec<ProcessInfo> {
     }
 
     let _ = unsafe { CloseHandle(snapshot) };
-    // Clean up stale pids from cache (processes that no longer exist)
-    let live_pids: std::collections::HashSet<u32> = processes.iter().map(|p| p.pid).collect();
+    let live_pids: HashSet<u32> = processes.iter().map(|p| p.pid).collect();
     if let Ok(mut cache) = cache().lock() {
         cache.retain(|pid, _| live_pids.contains(pid));
     }
@@ -294,25 +279,19 @@ pub fn enumerate_processes_full() -> Vec<ProcessInfo> {
     processes
 }
 
-// ---------------------------------------------------------------------------
-// Icon extraction
-// ---------------------------------------------------------------------------
 pub fn get_process_icon(pid: u32) -> Option<String> {
-    // Check icon cache first
     if let Ok(cache) = icon_cache().lock() {
         if let Some(entry) = cache.get(&pid) {
             return entry.clone();
         }
     }
 
-    // Try cached exe_path first, fall back to querying it
     let exe_path = cache_get(pid)
         .and_then(|c| c.exe_path)
         .or_else(|| get_exe_path(pid))?;
 
     let icon = extract_icon_base64(&exe_path);
 
-    // Store in icon cache (even if None, so we don't retry failing PIDs)
     if let Ok(mut cache) = icon_cache().lock() {
         cache.insert(pid, icon.clone());
     }
@@ -320,12 +299,57 @@ pub fn get_process_icon(pid: u32) -> Option<String> {
     icon
 }
 
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
-fn get_exe_path(pid: u32) -> Option<String> {
-    let handle = open_process(pid)?;
+fn open_process_for_query(pid: u32, with_vm_read: bool) -> Option<HANDLE> {
+    if pid == 0 {
+        return None;
+    }
+    if with_vm_read {
+        if let Ok(h) = unsafe { OpenProcess(PROCESS_QUERY_INFORMATION | PROCESS_VM_READ, false, pid) } {
+            return Some(h);
+        }
+    }
+    unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) }
+        .or_else(|_| unsafe { OpenProcess(PROCESS_QUERY_INFORMATION, false, pid) })
+        .ok()
+}
 
+fn query_process_details(pid: u32, include_memory: bool) -> ProcessDetails {
+    let Some(handle) = open_process_for_query(pid, include_memory) else {
+        return ProcessDetails {
+            arch: "unknown".to_string(),
+            memory_kb: 0,
+            exe_path: None,
+            admin: false,
+        };
+    };
+
+    let arch = detect_arch_from_handle(handle);
+    let memory_kb = if include_memory {
+        get_memory_kb_from_handle(handle)
+    } else {
+        0
+    };
+    let exe_path = get_exe_path_from_handle(handle);
+    let admin = is_admin_from_handle(handle);
+
+    let _ = unsafe { CloseHandle(handle) };
+
+    ProcessDetails {
+        arch,
+        memory_kb,
+        exe_path,
+        admin,
+    }
+}
+
+fn get_exe_path(pid: u32) -> Option<String> {
+    let handle = open_process_for_query(pid, false)?;
+    let path = get_exe_path_from_handle(handle);
+    let _ = unsafe { CloseHandle(handle) };
+    path
+}
+
+fn get_exe_path_from_handle(handle: HANDLE) -> Option<String> {
     let mut buf = vec![0u16; 260];
     let mut len = buf.len() as u32;
 
@@ -338,8 +362,6 @@ fn get_exe_path(pid: u32) -> Option<String> {
         )
     };
 
-    let _ = unsafe { CloseHandle(handle) };
-
     if result.is_ok() {
         Some(String::from_utf16_lossy(&buf[..len as usize]))
     } else {
@@ -349,7 +371,6 @@ fn get_exe_path(pid: u32) -> Option<String> {
 
 fn extract_icon_base64(exe_path: &str) -> Option<String> {
     let exe_wide: Vec<u16> = exe_path.encode_utf16().chain(std::iter::once(0)).collect();
-
     let mut small_icon = Default::default();
 
     let count = unsafe {
@@ -372,26 +393,22 @@ fn extract_icon_base64(exe_path: &str) -> Option<String> {
     icon_data
 }
 
-/// Render HICON to a 32bpp RGBA buffer via DrawIconEx (Windows handles mask/transparency),
-/// then encode as PNG data URI.
 fn icon_to_png_data(hicon: windows::Win32::UI::WindowsAndMessaging::HICON) -> Option<String> {
     const ICON_SIZE: i32 = 24;
 
-    // Create screen-compatible DC
     let hdc_screen = unsafe { CreateCompatibleDC(None) };
     if hdc_screen.is_invalid() {
         return None;
     }
 
-    // Create a 32bpp DIB section so we get alpha-aware pixels
     let bmi = BITMAPINFO {
         bmiHeader: BITMAPINFOHEADER {
             biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,
             biWidth: ICON_SIZE,
-            biHeight: -ICON_SIZE, // negative = top-down DIB
+            biHeight: -ICON_SIZE,
             biPlanes: 1,
             biBitCount: 32,
-            biCompression: 0, // BI_RGB
+            biCompression: 0,
             biSizeImage: 0,
             biXPelsPerMeter: 0,
             biYPelsPerMeter: 0,
@@ -402,9 +419,7 @@ fn icon_to_png_data(hicon: windows::Win32::UI::WindowsAndMessaging::HICON) -> Op
     };
 
     let mut bits: *mut std::ffi::c_void = std::ptr::null_mut();
-    let hbm = unsafe { CreateDIBSection(hdc_screen, &bmi, DIB_RGB_COLORS, &mut bits, None, 0) };
-
-    let hbm = match hbm {
+    let hbm = match unsafe { CreateDIBSection(hdc_screen, &bmi, DIB_RGB_COLORS, &mut bits, None, 0) } {
         Ok(h) if !h.is_invalid() => h,
         _ => {
             let _ = unsafe { DeleteDC(hdc_screen) };
@@ -412,7 +427,6 @@ fn icon_to_png_data(hicon: windows::Win32::UI::WindowsAndMessaging::HICON) -> Op
         }
     };
 
-    // Select the DIB into the DC and draw the icon onto it
     let old_bm = unsafe { SelectObject(hdc_screen, hbm) };
     if old_bm.is_invalid() {
         let _ = unsafe { DeleteObject(hbm) };
@@ -426,25 +440,21 @@ fn icon_to_png_data(hicon: windows::Win32::UI::WindowsAndMessaging::HICON) -> Op
         )
     };
 
-    // Read back pixels — DrawIconEx fills in proper alpha values
     let pixel_count = (ICON_SIZE * ICON_SIZE) as usize;
     let raw = unsafe { std::slice::from_raw_parts(bits as *const u8, pixel_count * 4) };
 
-    // Raw BGRA → RGBA for PNG encoder
     let mut rgba = vec![0u8; pixel_count * 4];
     for (i, chunk) in raw.chunks_exact(4).enumerate() {
-        rgba[i * 4] = chunk[2]; // R
-        rgba[i * 4 + 1] = chunk[1]; // G
-        rgba[i * 4 + 2] = chunk[0]; // B
-        rgba[i * 4 + 3] = chunk[3]; // A (set by DrawIconEx via mask)
+        rgba[i * 4] = chunk[2];
+        rgba[i * 4 + 1] = chunk[1];
+        rgba[i * 4 + 2] = chunk[0];
+        rgba[i * 4 + 3] = chunk[3];
     }
 
-    // Cleanup GDI before encoding
     let _ = unsafe { SelectObject(hdc_screen, old_bm) };
     let _ = unsafe { DeleteObject(hbm) };
     let _ = unsafe { DeleteDC(hdc_screen) };
 
-    // Encode PNG
     let mut png_bytes = Vec::new();
     {
         let mut encoder = png::Encoder::new(&mut png_bytes, ICON_SIZE as u32, ICON_SIZE as u32);
@@ -462,22 +472,9 @@ fn icon_to_png_data(hicon: windows::Win32::UI::WindowsAndMessaging::HICON) -> Op
     Some(format!("data:image/png;base64,{}", b64))
 }
 
-fn is_admin(pid: u32) -> bool {
-    if pid == 0 {
-        return false;
-    }
-
-    // Try hardest first, fall back to limited (works on protected processes)
-    let handle = unsafe { OpenProcess(PROCESS_QUERY_INFORMATION, false, pid) }
-        .or_else(|_| unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) });
-    let handle = match handle {
-        Ok(h) => h,
-        Err(_) => return false,
-    };
-
+fn is_admin_from_handle(handle: HANDLE) -> bool {
     let mut token = Default::default();
     if unsafe { OpenProcessToken(handle, TOKEN_QUERY, &mut token) }.is_err() {
-        let _ = unsafe { CloseHandle(handle) };
         return false;
     }
 
@@ -494,25 +491,23 @@ fn is_admin(pid: u32) -> bool {
     };
 
     let _ = unsafe { CloseHandle(token) };
-    let _ = unsafe { CloseHandle(handle) };
-
     result.is_ok() && elevation.TokenIsElevated != 0
 }
 
 fn detect_arch(pid: u32) -> String {
-    let handle = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) }
-        .or_else(|_| unsafe { OpenProcess(PROCESS_QUERY_INFORMATION, false, pid) });
-    let handle = match handle {
-        Ok(handle) => handle,
-        Err(_) => return "unknown".to_string(),
+    let Some(handle) = open_process_for_query(pid, false) else {
+        return "unknown".to_string();
     };
+    let arch = detect_arch_from_handle(handle);
+    let _ = unsafe { CloseHandle(handle) };
+    arch
+}
 
+fn detect_arch_from_handle(handle: HANDLE) -> String {
     let mut process_machine = IMAGE_FILE_MACHINE_UNKNOWN;
     let mut native_machine = IMAGE_FILE_MACHINE_UNKNOWN;
     let result =
         unsafe { IsWow64Process2(handle, &mut process_machine, Some(&mut native_machine)) };
-
-    let _ = unsafe { CloseHandle(handle) };
 
     if result.is_err() {
         return "unknown".to_string();
@@ -523,35 +518,22 @@ fn detect_arch(pid: u32) -> String {
 
     match native_machine {
         IMAGE_FILE_MACHINE_AMD64 | IMAGE_FILE_MACHINE_ARM64 => "x64".to_string(),
-        IMAGE_FILE_MACHINE_UNKNOWN => "unknown".to_string(),
         _ => "unknown".to_string(),
     }
 }
 
-struct FindWindowCtx {
-    pid: u32,
-    title: Option<String>,
-}
-
-fn find_window_title(pid: u32) -> Option<String> {
-    let mut ctx = FindWindowCtx { pid, title: None };
-    let lparam = LPARAM(&mut ctx as *mut FindWindowCtx as isize);
+fn collect_window_titles() -> HashMap<u32, String> {
+    let mut titles: HashMap<u32, String> = HashMap::new();
+    let lparam = LPARAM(&mut titles as *mut HashMap<u32, String> as isize);
     let _ = unsafe { EnumWindows(Some(enum_window_callback), lparam) };
-    ctx.title
+    titles
 }
 
 unsafe extern "system" fn enum_window_callback(
     hwnd: HWND,
     lparam: LPARAM,
 ) -> windows::Win32::Foundation::BOOL {
-    let ctx = unsafe { &mut *(lparam.0 as *mut FindWindowCtx) };
-
-    let mut window_pid: u32 = 0;
-    unsafe { GetWindowThreadProcessId(hwnd, Some(&mut window_pid)) };
-
-    if window_pid != ctx.pid {
-        return windows::Win32::Foundation::BOOL::from(true);
-    }
+    let titles = unsafe { &mut *(lparam.0 as *mut HashMap<u32, String>) };
 
     if !unsafe { IsWindowVisible(hwnd) }.as_bool() {
         return windows::Win32::Foundation::BOOL::from(true);
@@ -562,22 +544,25 @@ unsafe extern "system" fn enum_window_callback(
         return windows::Win32::Foundation::BOOL::from(true);
     }
 
+    let mut window_pid: u32 = 0;
+    unsafe { GetWindowThreadProcessId(hwnd, Some(&mut window_pid)) };
+    if window_pid == 0 {
+        return windows::Win32::Foundation::BOOL::from(true);
+    }
+
     let mut buf = vec![0u16; (text_len + 1) as usize];
     let len = unsafe { GetWindowTextW(hwnd, &mut buf) };
     if len > 0 {
-        ctx.title = Some(String::from_utf16_lossy(&buf[..len as usize]));
+        titles.insert(
+            window_pid,
+            String::from_utf16_lossy(&buf[..len as usize]),
+        );
     }
 
     windows::Win32::Foundation::BOOL::from(true)
 }
 
-fn get_memory_kb(pid: u32) -> u64 {
-    let handle = open_process(pid);
-    if handle.is_none() {
-        return 0;
-    }
-    let handle = handle.unwrap();
-
+fn get_memory_kb_from_handle(handle: HANDLE) -> u64 {
     let mut pmc = PROCESS_MEMORY_COUNTERS {
         cb: std::mem::size_of::<PROCESS_MEMORY_COUNTERS>() as u32,
         ..Default::default()
@@ -591,8 +576,6 @@ fn get_memory_kb(pid: u32) -> u64 {
         )
     };
 
-    let _ = unsafe { CloseHandle(handle) };
-
     if result.is_ok() {
         pmc.WorkingSetSize as u64 / 1024
     } else {
@@ -600,9 +583,27 @@ fn get_memory_kb(pid: u32) -> u64 {
     }
 }
 
-fn open_process(pid: u32) -> Option<HANDLE> {
-    if pid == 0 {
-        return None;
+#[cfg(test)]
+mod tests {
+    use super::{enumerate_processes_fast, enumerate_processes_full};
+
+    #[test]
+    fn current_process_is_enumerated_with_arch_and_exe_path() {
+        let my_pid = std::process::id();
+        let full = enumerate_processes_full();
+        let mine = full
+            .iter()
+            .find(|p| p.pid == my_pid)
+            .expect("current process should appear in full enumeration");
+        assert_eq!(mine.arch, "x64");
+        assert!(mine.exe_path.is_some());
+        assert!(mine.memory_kb > 0);
+
+        let fast = enumerate_processes_fast();
+        let mine_fast = fast
+            .iter()
+            .find(|p| p.pid == my_pid)
+            .expect("current process should appear in fast enumeration");
+        assert_eq!(mine_fast.arch, "x64");
     }
-    unsafe { OpenProcess(PROCESS_QUERY_INFORMATION | PROCESS_VM_READ, false, pid) }.ok()
 }

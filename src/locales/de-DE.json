@@ -1,4 +1,8 @@
 {
+  "tray": {
+    "show": "Fenster anzeigen",
+    "quit": "Beenden"
+  },
   "app": {
     "title": "DzsSpeedy",
     "tabs": {
@@ -83,12 +87,15 @@
     "registerFail": "Kürzel \"{{shortcut}}\" fehlgeschlagen"
   },
   "shortcut": {
-    "notSet": "Nicht gesetzt"
+    "notSet": "Nicht gesetzt",
+    "press": "Tastenkürzel drücken"
   },
   "about": {
     "title": "DzsSpeedy",
     "description": "Open Source Game Speed Controller",
     "author": "Autor",
-    "license": "Lizenz"
+    "license": "Lizenz",
+    "version": "Version",
+    "system": "System"
   }
 }

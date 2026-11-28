@@ -87,7 +87,8 @@
     "registerFail": "Échec de l'enregistrement de \"{{shortcut}}\""
   },
   "shortcut": {
-    "notSet": "Non défini"
+    "notSet": "Non défini",
+    "press": "Appuyez sur le raccourci"
   },
   "about": {
     "title": "DzsSpeedy",

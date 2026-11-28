@@ -40,7 +40,7 @@
   <a href="https://github.com/wangneal/DzsSpeedy/commits">
     <img src="https://img.shields.io/github/commit-activity/m/wangneal/DzsSpeedy?style=for-the-badge" alt="커밋 활동">
   </a>
-  <img src="https://img.shields.io/badge/language-C/C++-blue?style=for-the-badge">
+  <img src="https://img.shields.io/badge/language-Rust%20%2F%20C%2B%2B%20%2F%20TypeScript-blue?style=for-the-badge">
   <img src="https://img.shields.io/badge/License-GPLv3-green.svg?style=for-the-badge">
   <br/>
 </p>
@@ -113,7 +113,7 @@ DzsSpeedy는 다음 Windows 시스템 시간 함수를 후킹하여 게임 속�
 
 | 함수 | 라이브러리 | 기능 |
 |----------|---------|---------|
-| Sleep | user32.dll | 스레드 슬립 |
+| Sleep | kernel32.dll | 스레드 슬립 |
 | SetTimer | user32.dll | 메시지 기반 타이머 생성 |
 | timeGetTime | winmm.dll | 시스템 가동 후 경과 밀리초 반환 |
 | GetTickCount | kernel32.dll | 시스템 가동 후 경과 밀리초 반환 |
@@ -145,7 +145,6 @@ DzsSpeedy는 다음 프로젝트의 소스 코드를 사용합니다. 오픈소�
 - [minhook](https://github.com/TsudaKageyu/minhook): API 후킹
 - [tauri](https://tauri.app/): GUI
 - [MUI](https://mui.com/): UI 컴포넌트 라이브러리
-- [Ant Design](https://ant.design/): UI 분할 패널 컴포넌트
 
 면책 조항: DzsSpeedy는 교육 및 연구 목적으로만 제공됩니다. 사용자는 본 소프트웨어 사용과 관련된 모든 위험과 책임을 부담합니다. 저자는 본 소프트웨어 사용으로 인해 발생하는 어떠한 손실이나 법적 책임에 대해서도 책임을 지지 않습니다.
 
