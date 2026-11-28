@@ -9,36 +9,36 @@
 </p>
 
 <p align="center">
-  <img src="https://api.visitorbadge.io/api/visitors?path=wangneal.dzsspeedy&countColor=%234ecdc4">
+  <img src="https://api.visitorbadge.io/api/visitors?path=wangneal369.dzsspeedy&countColor=%234ecdc4">
   <br/>
     
-  <a href="https://github.com/wangneal/DzsSpeedy/stargazers">
-    <img src="https://img.shields.io/github/stars/wangneal/DzsSpeedy?style=for-the-badge&color=yellow" alt="GitHub Stars">
+  <a href="https://github.com/wangneal369/DzsSpeedy/stargazers">
+    <img src="https://img.shields.io/github/stars/wangneal369/DzsSpeedy?style=for-the-badge&color=yellow" alt="GitHub Stars">
   </a>
 
-  <img src="https://img.shields.io/github/forks/wangneal/DzsSpeedy?style=for-the-badge&color=8a2be2" alt="GitHub Forks">
+  <img src="https://img.shields.io/github/forks/wangneal369/DzsSpeedy?style=for-the-badge&color=8a2be2" alt="GitHub Forks">
 
-  <a href="https://github.com/wangneal/DzsSpeedy/issues">
-    <img src="https://img.shields.io/github/issues-raw/wangneal/DzsSpeedy?style=for-the-badge&label=Issues&color=orange" alt="Github Issues">
+  <a href="https://github.com/wangneal369/DzsSpeedy/issues">
+    <img src="https://img.shields.io/github/issues-raw/wangneal369/DzsSpeedy?style=for-the-badge&label=Issues&color=orange" alt="Github Issues">
   </a>
   <br/>  
   
-  <a href="https://github.com/wangneal/DzsSpeedy/releases">
-    <img src="https://img.shields.io/github/downloads/wangneal/DzsSpeedy/total?style=for-the-badge" alt="Downloads">
+  <a href="https://github.com/wangneal369/DzsSpeedy/releases">
+    <img src="https://img.shields.io/github/downloads/wangneal369/DzsSpeedy/total?style=for-the-badge" alt="Downloads">
   </a>
-  <a href="https://github.com/wangneal/DzsSpeedy/releases">
-    <img src="https://img.shields.io/github/v/release/wangneal/DzsSpeedy?style=for-the-badge&color=brightgreen" alt="Version">
+  <a href="https://github.com/wangneal369/DzsSpeedy/releases">
+    <img src="https://img.shields.io/github/v/release/wangneal369/DzsSpeedy?style=for-the-badge&color=brightgreen" alt="Version">
   </a>
-  <a href="https://github.com/wangneal/DzsSpeedy/actions">
-      <img src="https://img.shields.io/github/actions/workflow/status/wangneal/DzsSpeedy/build.yml?style=for-the-badge" alt="Github Action">
+  <a href="https://github.com/wangneal369/DzsSpeedy/actions">
+      <img src="https://img.shields.io/github/actions/workflow/status/wangneal369/DzsSpeedy/build.yml?style=for-the-badge" alt="Github Action">
   </a>
-  <a href="https://github.com/wangneal/DzsSpeedy">
+  <a href="https://github.com/wangneal369/DzsSpeedy">
     <img src="https://img.shields.io/badge/Platform-Windows-lightblue?style=for-the-badge" alt="Platform">
   </a>
   <br/>
   
-  <a href="https://github.com/wangneal/DzsSpeedy/commits">
-    <img src="https://img.shields.io/github/commit-activity/m/wangneal/DzsSpeedy?style=for-the-badge" alt="Activité des commits">
+  <a href="https://github.com/wangneal369/DzsSpeedy/commits">
+    <img src="https://img.shields.io/github/commit-activity/m/wangneal369/DzsSpeedy?style=for-the-badge" alt="Activité des commits">
   </a>
   <img src="https://img.shields.io/badge/language-Rust%20%2F%20C%2B%2B%20%2F%20TypeScript-blue?style=for-the-badge">
   <img src="https://img.shields.io/badge/License-GPLv3-green.svg?style=for-the-badge">
@@ -46,12 +46,12 @@
 </p>
 
 <p align="center">
-  🌐 <a href="https://github.com/wangneal/DzsSpeedy/blob/master/README.en-US.md">English</a> |
-  <a href="https://github.com/wangneal/DzsSpeedy/blob/master/README.de-DE.md">Deutsch</a> |
-  <a href="https://github.com/wangneal/DzsSpeedy/blob/master/README.fr-FR.md">Français</a> |
-  <a href="https://github.com/wangneal/DzsSpeedy/blob/master/README.ja-JP.md">日本語</a> |
-  <a href="https://github.com/wangneal/DzsSpeedy/blob/master/README.ko-KR.md">한국어</a> |
-  <a href="https://github.com/wangneal/DzsSpeedy/blob/master/README.md">中文</a>
+  🌐 <a href="https://github.com/wangneal369/DzsSpeedy/blob/master/README.en-US.md">English</a> |
+  <a href="https://github.com/wangneal369/DzsSpeedy/blob/master/README.de-DE.md">Deutsch</a> |
+  <a href="https://github.com/wangneal369/DzsSpeedy/blob/master/README.fr-FR.md">Français</a> |
+  <a href="https://github.com/wangneal369/DzsSpeedy/blob/master/README.ja-JP.md">日本語</a> |
+  <a href="https://github.com/wangneal369/DzsSpeedy/blob/master/README.ko-KR.md">한국어</a> |
+  <a href="https://github.com/wangneal369/DzsSpeedy/blob/master/README.md">中文</a>
 </p>
 
 
@@ -75,7 +75,7 @@ dzsspeedy
 
 📥 **Méthode 2 : Téléchargement manuel**
 
-Visitez la [page des versions](https://github.com/wangneal/DzsSpeedy/releases) pour télécharger la dernière version.
+Visitez la [page des versions](https://github.com/wangneal369/DzsSpeedy/releases) pour télécharger la dernière version.
 
 
 # 💻 Configuration système requise
@@ -133,8 +133,8 @@ DzsSpeedy ajuste la vitesse du jeu en hookant les fonctions de temps système Wi
 
 # 🔄 Retour d'information
 Si vous rencontrez des problèmes, veuillez nous contacter via :
-- [FAQ](https://github.com/wangneal/DzsSpeedy/wiki#faq) — Consultez d'abord le wiki pour les problèmes courants
-- [GitHub Issues](https://github.com/wangneal/DzsSpeedy/issues) — Soumettez des rapports de bugs. Veuillez ne pas soumettre de problèmes liés au stockage cloud, merci de votre coopération~ 🙏
+- [FAQ](https://github.com/wangneal369/DzsSpeedy/wiki#faq) — Consultez d'abord le wiki pour les problèmes courants
+- [GitHub Issues](https://github.com/wangneal369/DzsSpeedy/issues) — Soumettez des rapports de bugs. Veuillez ne pas soumettre de problèmes liés au stockage cloud, merci de votre coopération~ 🙏
 
 
 # 📜 Licence
@@ -148,11 +148,11 @@ DzsSpeedy utilise le code source des projets suivants. Merci à la communauté o
 
 Avertissement : DzsSpeedy est destiné uniquement à des fins éducatives et de recherche. Les utilisateurs assument tous les risques et responsabilités liés à l'utilisation de ce logiciel. L'auteur n'est pas responsable des pertes ou de la responsabilité juridique découlant de l'utilisation de ce logiciel.
 
-<a href="https://openomy.com/wangneal/dzsspeedy" target="_blank" style="display: block; width: 100%;" align="center">
-  <img src="https://openomy.com/svg?repo=wangneal/dzsspeedy&chart=bubble&latestMonth=6" target="_blank" alt="Contribution Leaderboard" style="display: block; width: 100%;" />
+<a href="https://openomy.com/wangneal369/dzsspeedy" target="_blank" style="display: block; width: 100%;" align="center">
+  <img src="https://openomy.com/svg?repo=wangneal369/dzsspeedy&chart=bubble&latestMonth=6" target="_blank" alt="Contribution Leaderboard" style="display: block; width: 100%;" />
 </a>
 
 
 <p align="center">
-  <img src="https://api.star-history.com/svg?repos=wangneal/dzsspeedy&type=Date" Alt="Star History Chart">
+  <img src="https://api.star-history.com/svg?repos=wangneal369/dzsspeedy&type=Date" Alt="Star History Chart">
 </p>

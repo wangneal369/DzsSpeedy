@@ -148,9 +148,9 @@ function App() {
                     <Box sx={{ display: "flex", justifyContent: "space-between", py: 1 }}>
                       <Typography variant="body2" sx={{ fontWeight: 600, color: "text.secondary" }}>GitHub</Typography>
                       <Typography variant="body2"
-                        onClick={() => open("https://github.com/wangneal/DzsSpeedy")}
+                        onClick={() => open("https://github.com/wangneal369/DzsSpeedy")}
                         sx={{ color: "primary.main", cursor: "pointer", "&:hover": { textDecoration: "underline" } }}>
-                        github.com/wangneal/DzsSpeedy
+                        github.com/wangneal369/DzsSpeedy
                       </Typography>
                     </Box>
 

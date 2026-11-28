@@ -9,36 +9,36 @@
 </p>
 
 <p align="center">
-  <img src="https://api.visitorbadge.io/api/visitors?path=wangneal.dzsspeedy&countColor=%234ecdc4">
+  <img src="https://api.visitorbadge.io/api/visitors?path=wangneal369.dzsspeedy&countColor=%234ecdc4">
   <br/>
     
-  <a href="https://github.com/wangneal/DzsSpeedy/stargazers">
-    <img src="https://img.shields.io/github/stars/wangneal/DzsSpeedy?style=for-the-badge&color=yellow" alt="GitHub Stars">
+  <a href="https://github.com/wangneal369/DzsSpeedy/stargazers">
+    <img src="https://img.shields.io/github/stars/wangneal369/DzsSpeedy?style=for-the-badge&color=yellow" alt="GitHub Stars">
   </a>
 
-  <img src="https://img.shields.io/github/forks/wangneal/DzsSpeedy?style=for-the-badge&color=8a2be2" alt="GitHub Forks">
+  <img src="https://img.shields.io/github/forks/wangneal369/DzsSpeedy?style=for-the-badge&color=8a2be2" alt="GitHub Forks">
 
-  <a href="https://github.com/wangneal/DzsSpeedy/issues">
-    <img src="https://img.shields.io/github/issues-raw/wangneal/DzsSpeedy?style=for-the-badge&label=Issues&color=orange" alt="Github Issues">
+  <a href="https://github.com/wangneal369/DzsSpeedy/issues">
+    <img src="https://img.shields.io/github/issues-raw/wangneal369/DzsSpeedy?style=for-the-badge&label=Issues&color=orange" alt="Github Issues">
   </a>
   <br/>  
   
-  <a href="https://github.com/wangneal/DzsSpeedy/releases">
-    <img src="https://img.shields.io/github/downloads/wangneal/DzsSpeedy/total?style=for-the-badge" alt="Downloads">
+  <a href="https://github.com/wangneal369/DzsSpeedy/releases">
+    <img src="https://img.shields.io/github/downloads/wangneal369/DzsSpeedy/total?style=for-the-badge" alt="Downloads">
   </a>
-  <a href="https://github.com/wangneal/DzsSpeedy/releases">
-    <img src="https://img.shields.io/github/v/release/wangneal/DzsSpeedy?style=for-the-badge&color=brightgreen" alt="Version">
+  <a href="https://github.com/wangneal369/DzsSpeedy/releases">
+    <img src="https://img.shields.io/github/v/release/wangneal369/DzsSpeedy?style=for-the-badge&color=brightgreen" alt="Version">
   </a>
-  <a href="https://github.com/wangneal/DzsSpeedy/actions">
-      <img src="https://img.shields.io/github/actions/workflow/status/wangneal/DzsSpeedy/build.yml?style=for-the-badge" alt="Github Action">
+  <a href="https://github.com/wangneal369/DzsSpeedy/actions">
+      <img src="https://img.shields.io/github/actions/workflow/status/wangneal369/DzsSpeedy/build.yml?style=for-the-badge" alt="Github Action">
   </a>
-  <a href="https://github.com/wangneal/DzsSpeedy">
+  <a href="https://github.com/wangneal369/DzsSpeedy">
     <img src="https://img.shields.io/badge/Platform-Windows-lightblue?style=for-the-badge" alt="Platform">
   </a>
   <br/>
   
-  <a href="https://github.com/wangneal/DzsSpeedy/commits">
-    <img src="https://img.shields.io/github/commit-activity/m/wangneal/DzsSpeedy?style=for-the-badge" alt="提交活跃度">
+  <a href="https://github.com/wangneal369/DzsSpeedy/commits">
+    <img src="https://img.shields.io/github/commit-activity/m/wangneal369/DzsSpeedy?style=for-the-badge" alt="提交活跃度">
   </a>
   <img src="https://img.shields.io/badge/language-Rust%20%2F%20C%2B%2B%20%2F%20TypeScript-blue?style=for-the-badge">
   <img src="https://img.shields.io/badge/License-GPLv3-green.svg?style=for-the-badge">
@@ -46,12 +46,12 @@
 </p>
 
 <p align="center">
-  🌐 <a href="https://github.com/wangneal/DzsSpeedy/blob/master/README.en-US.md">English</a> |
-  <a href="https://github.com/wangneal/DzsSpeedy/blob/master/README.de-DE.md">Deutsch</a> |
-  <a href="https://github.com/wangneal/DzsSpeedy/blob/master/README.fr-FR.md">Français</a> |
-  <a href="https://github.com/wangneal/DzsSpeedy/blob/master/README.ja-JP.md">日本語</a> |
-  <a href="https://github.com/wangneal/DzsSpeedy/blob/master/README.ko-KR.md">한국어</a> |
-  <a href="https://github.com/wangneal/DzsSpeedy/blob/master/README.md">中文</a>
+  🌐 <a href="https://github.com/wangneal369/DzsSpeedy/blob/master/README.en-US.md">English</a> |
+  <a href="https://github.com/wangneal369/DzsSpeedy/blob/master/README.de-DE.md">Deutsch</a> |
+  <a href="https://github.com/wangneal369/DzsSpeedy/blob/master/README.fr-FR.md">Français</a> |
+  <a href="https://github.com/wangneal369/DzsSpeedy/blob/master/README.ja-JP.md">日本語</a> |
+  <a href="https://github.com/wangneal369/DzsSpeedy/blob/master/README.ko-KR.md">한국어</a> |
+  <a href="https://github.com/wangneal369/DzsSpeedy/blob/master/README.md">中文</a>
 </p>
 
 
@@ -75,7 +75,7 @@ dzsspeedy
 
 📥 **方式2: 手动下载**
 
-访问 [安装页面](https://github.com/wangneal/DzsSpeedy/releases) 下载最新版本
+访问 [安装页面](https://github.com/wangneal369/DzsSpeedy/releases) 下载最新版本
 
 
 # 💻 操作系统要求
@@ -134,8 +134,8 @@ DzsSpeedy 通过 Hook 以下 Windows 系统时间函数来实现游戏速度调�
 
 # 🔄 反馈
 如果在使用过程中遇到任何问题，欢迎通过以下方式反馈：
-- [FAQ](https://github.com/wangneal/DzsSpeedy/wiki#faq) - 先查看wiki定位常见问题
-- [GitHub Issues](https://github.com/wangneal/DzsSpeedy/issues) - 提交问题报告, 网盘类问题请勿提issue, 我不支持, 谢谢合作～🙏
+- [FAQ](https://github.com/wangneal369/DzsSpeedy/wiki#faq) - 先查看wiki定位常见问题
+- [GitHub Issues](https://github.com/wangneal369/DzsSpeedy/issues) - 提交问题报告, 网盘类问题请勿提issue, 我不支持, 谢谢合作～🙏
 
 
 # 📜 开源协议
@@ -149,11 +149,11 @@ DzsSpeedy使用到以下项目的源码，感谢开源社区的力量，如果Dz
 
 免责声明: DzsSpeedy 仅用于教育和研究目的。用户应自行承担使用本软件的所有风险和责任。作者不对因使用本软件导致的任何损失或法律责任负责。
 
-<a href="https://openomy.com/wangneal/dzsspeedy" target="_blank" style="display: block; width: 100%;" align="center">
-  <img src="https://openomy.com/svg?repo=wangneal/dzsspeedy&chart=bubble&latestMonth=6" target="_blank" alt="Contribution Leaderboard" style="display: block; width: 100%;" />
+<a href="https://openomy.com/wangneal369/dzsspeedy" target="_blank" style="display: block; width: 100%;" align="center">
+  <img src="https://openomy.com/svg?repo=wangneal369/dzsspeedy&chart=bubble&latestMonth=6" target="_blank" alt="Contribution Leaderboard" style="display: block; width: 100%;" />
 </a>
 
 
 <p align="center">
-  <img src="https://api.star-history.com/svg?repos=wangneal/dzsspeedy&type=Date" Alt="Star History Chart">
+  <img src="https://api.star-history.com/svg?repos=wangneal369/dzsspeedy&type=Date" Alt="Star History Chart">
 </p>

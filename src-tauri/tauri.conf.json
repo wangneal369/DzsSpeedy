@@ -52,7 +52,7 @@
     "updater": {
       "active": true,
       "endpoints": [
-        "https://github.com/wangneal/DzsSpeedy/releases/latest/download/{{target}}.json"
+        "https://github.com/wangneal369/DzsSpeedy/releases/latest/download/{{target}}.json"
       ],
       "pubkey": "",
       "windows": {
