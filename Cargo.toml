@@ -1,0 +1,4 @@
+[workspace]
+resolver = "2"
+members = ["crates/core"]
+# crates/app is reserved for the future Slint GUI. It is not a member yet.
