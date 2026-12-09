@@ -1,0 +1,117 @@
+//! Build only the 32-bit speedpatch32.dll (CMake -A Win32).
+//!
+//! Does not build bridge32.exe, bridge64.exe, or speedpatch64.dll.
+//! DZSSPEED_SKIP_DLL_COPY keeps a signed DLL in place.
+
+use std::env;
+use std::fs;
+use std::io;
+use std::path::PathBuf;
+
+fn dll_copy_disabled() -> bool {
+    env::var_os("DZSSPEED_SKIP_DLL_COPY").is_some()
+}
+
+fn copy_if_changed(src: &PathBuf, dst: &PathBuf) -> io::Result<()> {
+    if dll_copy_disabled() {
+        println!("cargo:warning=DZSSPEED_SKIP_DLL_COPY set; leaving {} untouched", dst.display());
+        return Ok(());
+    }
+    if let Some(parent) = dst.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    if dst.exists() && fs::read(src)? == fs::read(dst)? {
+        return Ok(());
+    }
+    fs::copy(src, dst).map(|_| ())
+}
+
+fn main() {
+    println!("cargo:rerun-if-changed=../../src-bridge/speedpatch/");
+    println!("cargo:rerun-if-changed=../../src-bridge/third_party/minhook/");
+    println!("cargo:rerun-if-env-changed=DZSSPEED_SKIP_DLL_COPY");
+    println!("cargo:rerun-if-env-changed=PROFILE");
+
+    let target_arch = env::var("CARGO_CFG_TARGET_ARCH").unwrap_or_default();
+    if target_arch != "x86" {
+        println!(
+            "cargo:warning=speedpatch32.dll is built only for i686-pc-windows-msvc (got {target_arch})"
+        );
+        return;
+    }
+    if env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
+        return;
+    }
+
+    let profile = env::var("PROFILE").unwrap_or_else(|_| "debug".into());
+    let build_type = if profile == "release" { "Release" } else { "Debug" };
+    let manifest_dir = PathBuf::from(env::var("CARGO_MANIFEST_DIR").unwrap());
+    let project_dir = manifest_dir.join("../../src-bridge/speedpatch");
+    let out_root = manifest_dir.join("../../target/speedpatch32-build");
+
+    // PATH can resolve cmake.exe to Visual Studio 2019, which has no
+    // Visual Studio 17 2022 generator. vswhere -latest returns the 2022 cmake.
+    // cmake::Config reads CMAKE from this process. The i686 target adds -A Win32.
+    let cmake_exe = visual_studio_cmake();
+    env::set_var("CMAKE", &cmake_exe);
+    let dst = cmake::Config::new(&project_dir)
+        .out_dir(&out_root)
+        .target("i686-pc-windows-msvc")
+        .generator("Visual Studio 17 2022")
+        .define("CMAKE_BUILD_TYPE", build_type)
+        .build();
+
+    let bin_src = dst.join("bin").join("speedpatch32.dll");
+    if !bin_src.is_file() {
+        panic!("cmake did not produce {}", bin_src.display());
+    }
+
+    let profile_dir = if profile == "release" { "release" } else { "debug" };
+    let bin_dst = manifest_dir
+        .join("../../target")
+        .join(profile_dir)
+        .join("speedpatch32.dll");
+    copy_if_changed(&bin_src, &bin_dst).unwrap_or_else(|error| {
+        panic!("copy {} -> {} failed: {error}", bin_src.display(), bin_dst.display())
+    });
+
+    let out_dir = PathBuf::from(env::var("OUT_DIR").unwrap());
+    copy_if_changed(&bin_src, &out_dir.join("speedpatch32.dll")).unwrap_or_else(|error| {
+        panic!("copy speedpatch32.dll into OUT_DIR failed: {error}")
+    });
+    println!("cargo:rustc-env=SPEEDPATCH32_DLL={}", bin_dst.display());
+}
+
+fn visual_studio_cmake() -> PathBuf {
+    let vswhere = PathBuf::from(
+        r"C:\Program Files (x86)\Microsoft Visual Studio\Installer\vswhere.exe",
+    );
+    let output = std::process::Command::new(&vswhere)
+        .args([
+            "-latest",
+            "-products",
+            "*",
+            "-requires",
+            "Microsoft.VisualStudio.Component.VC.Tools.x86.x64",
+            "-find",
+            r"Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin\cmake.exe",
+        ])
+        .output()
+        .unwrap_or_else(|error| panic!("vswhere failed to start: {error}"));
+    if !output.status.success() {
+        panic!(
+            "vswhere failed: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+    }
+    let found = String::from_utf8_lossy(&output.stdout)
+        .lines()
+        .map(str::trim)
+        .find(|line| line.to_ascii_lowercase().ends_with("cmake.exe"))
+        .map(PathBuf::from);
+    match found {
+        Some(path) if path.is_file() => path,
+        Some(path) => panic!("vswhere cmake does not exist: {}", path.display()),
+        None => panic!("vswhere did not find a Visual Studio cmake with the x86 toolset"),
+    }
+}
