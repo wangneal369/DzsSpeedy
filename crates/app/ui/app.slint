@@ -2482,7 +2482,7 @@ export component AppWindow inherits Window {
                                                 }
                                                 lang-popup := PopupWindow {
                                                     x: 0px;
-                                                    y: 32px;
+                                                    y: -(7 * 32px + 10px);
                                                     width: 150px;
                                                     height: 7 * 32px + 8px;
                                                     close-policy: PopupClosePolicy.close-on-click-outside;
@@ -2501,6 +2501,9 @@ export component AppWindow inherits Window {
                                                                 background: lang-item-touch.has-hover ? MuiColors.selected : (i == root.language-index ? rgba(201, 169, 110, 0.08) : transparent);
                                                                 Text {
                                                                     x: 12px;
+                                                                    y: 0px;
+                                                                    width: parent.width - 24px;
+                                                                    height: parent.height;
                                                                     text: label;
                                                                     color: i == root.language-index ? MuiColors.primary : MuiColors.text-primary;
                                                                     font-size: 12px;
