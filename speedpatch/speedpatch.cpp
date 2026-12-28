@@ -28,10 +28,8 @@
 #include <mmsystem.h>
 #include <psapi.h>
 #include <sddl.h>
-#include <shared_mutex>
 #include <sstream>
 #include <vector>
-#include <mutex>
 #pragma comment(lib, "winmm.lib")
 #pragma comment(lib, "advapi32.lib")
 #pragma data_seg("shared")
@@ -39,8 +37,6 @@ __declspec(align(8)) static volatile LONG64 factorBits = 0x3FF0000000000000LL;
 #pragma data_seg()
 #pragma comment(linker, "/section:shared,RWS")
 
-static std::shared_mutex mutex;
-static std::atomic<double> pre_factor = 1.0;
 static std::atomic<LONG> initState = 0;
 static std::atomic<LONG> hookCallbackState = 0;
 static HANDLE hFileMap;
@@ -176,7 +172,6 @@ typedef DWORD (WINAPI* GETTICKCOUNT) (VOID);
 typedef ULONGLONG (WINAPI* GETTICKCOUNT64) (VOID);
 
 typedef BOOL (WINAPI* QUERYPERFORMANCECOUNTER) (LARGE_INTEGER*);
-typedef BOOL (WINAPI* QUERYPERFORMANCEFREQUENCY) (LARGE_INTEGER*);
 
 typedef VOID (WINAPI* GETSYSTEMTIMEASFILETIME) (LPFILETIME);
 typedef VOID (WINAPI* GETSYSTEMTIMEPRECISEASFILETIME) (LPFILETIME);
@@ -197,8 +192,6 @@ typedef BOOL (WINAPI* SETWAITABLETIMEREX) (
     LPVOID,
     PREASON_CONTEXT,
     ULONG);
-
-inline VOID shouldUpdateAll();
 
 static double SP_LoadSharedFactorBits()
 {
@@ -252,8 +245,6 @@ static GETTICKCOUNT realGetTickCount = NULL;
 static GETTICKCOUNT64 realGetTickCount64 = NULL;
 
 static QUERYPERFORMANCECOUNTER realQueryPerformanceCounter = NULL;
-
-static QUERYPERFORMANCEFREQUENCY realQueryPerformanceFrequency = NULL;
 
 static GETSYSTEMTIMEASFILETIME realGetSystemTimeAsFileTime = NULL;
 
@@ -886,7 +877,6 @@ VOID WINAPI DetourSleep(DWORD dwMilliseconds)
         realSleep(dwMilliseconds);
         return;
     }
-    std::unique_lock<std::shared_mutex> lock(mutex);
     realSleep(SP_ScaleSleepDuration(dwMilliseconds));
 }
 
@@ -897,7 +887,6 @@ DWORD WINAPI DetourSleepEx(DWORD dwMilliseconds, BOOL bAlertable)
     {
         return realSleepEx(dwMilliseconds, bAlertable);
     }
-    std::unique_lock<std::shared_mutex> lock(mutex);
     return realSleepEx(SP_ScaleSleepDuration(dwMilliseconds), bAlertable);
 }
 
@@ -906,7 +895,6 @@ UINT_PTR WINAPI DetourSetTimer(HWND      hWnd,
                                UINT      uElapse,
                                TIMERPROC lpTimerFunc)
 {
-    std::unique_lock<std::shared_mutex> lock(mutex);
     double speed = SpeedFactor();
     if (!(speed > 0.0)) speed = 1.0;
     UINT_PTR scaled = 0;
@@ -923,11 +911,55 @@ UINT_PTR WINAPI DetourSetTimer(HWND      hWnd,
     return realSetTimer(hWnd, nIDEvent, static_cast<UINT>(scaled), lpTimerFunc);
 }
 
-static DWORD baselineKernelTimeGetTime = 0;
-static DWORD baselineDetourTimeGetTime = 0;
-static DWORD prevcallKernelTimeGetTime = 0;
-static DWORD prevcallDetourTimeGetTime = 0;
-static std::atomic<bool> shouldUpdateTimeGetTime = false;
+struct SP_ExclusiveLockGuard
+{
+    explicit SP_ExclusiveLockGuard(SRWLOCK* lock) : lock_(lock)
+    {
+        AcquireSRWLockExclusive(lock_);
+    }
+    ~SP_ExclusiveLockGuard()
+    {
+        ReleaseSRWLockExclusive(lock_);
+    }
+    SP_ExclusiveLockGuard(const SP_ExclusiveLockGuard&) = delete;
+    SP_ExclusiveLockGuard& operator=(const SP_ExclusiveLockGuard&) = delete;
+
+private:
+    SRWLOCK* lock_;
+};
+
+template <typename T>
+struct SP_ClockState
+{
+    SRWLOCK lock = SRWLOCK_INIT;
+    T baselineKernel{};
+    T baselineDetour{};
+    T prevcallKernel{};
+    T prevcallDetour{};
+    double lastFactor = 1.0;
+};
+
+static SP_ClockState<DWORD> g_clockTimeGetTime;
+static SP_ClockState<LONG> g_clockGetMessageTime;
+static SP_ClockState<DWORD> g_clockGetTickCount;
+static SP_ClockState<ULONGLONG> g_clockGetTickCount64;
+static SP_ClockState<LARGE_INTEGER> g_clockQueryPerformanceCounter;
+static SP_ClockState<FILETIME> g_clockGetSystemTimeAsFileTime;
+static SP_ClockState<FILETIME> g_clockGetSystemTimePreciseAsFileTime;
+
+static inline ULONGLONG SP_FileTimeToU64(const FILETIME& ft)
+{
+    ULARGE_INTEGER u = { ft.dwLowDateTime, ft.dwHighDateTime };
+    return u.QuadPart;
+}
+
+static inline FILETIME SP_U64ToFileTime(ULONGLONG value)
+{
+    ULARGE_INTEGER u;
+    u.QuadPart = value;
+    FILETIME ft = { u.LowPart, u.HighPart };
+    return ft;
+}
 
 DWORD WINAPI DetourTimeGetTime(VOID)
 {
@@ -936,23 +968,20 @@ DWORD WINAPI DetourTimeGetTime(VOID)
     {
         return realTimeGetTime();
     }
-    std::unique_lock<std::shared_mutex> lock(mutex);
-    if (pre_factor != SpeedFactor())
+    double speed = SpeedFactor();
+    SP_ExclusiveLockGuard guard(&g_clockTimeGetTime.lock);
+    SP_ClockState<DWORD>& s = g_clockTimeGetTime;
+    if (s.lastFactor != speed)
     {
-        pre_factor = SpeedFactor();
-        shouldUpdateAll();
-    }
-    bool expected = true;
-    if (shouldUpdateTimeGetTime.compare_exchange_weak(expected, false))
-    {
-        baselineKernelTimeGetTime = prevcallKernelTimeGetTime;
-        baselineDetourTimeGetTime = prevcallDetourTimeGetTime;
+        s.baselineKernel = s.prevcallKernel;
+        s.baselineDetour = s.prevcallDetour;
+        s.lastFactor = speed;
     }
     DWORD now = realTimeGetTime();
-    prevcallKernelTimeGetTime = now;
-    DWORD delta = SpeedFactor() * (now - baselineKernelTimeGetTime);
-    prevcallDetourTimeGetTime = baselineDetourTimeGetTime + delta;
-    return baselineDetourTimeGetTime + delta;
+    s.prevcallKernel = now;
+    DWORD delta = static_cast<DWORD>(speed * static_cast<double>(now - s.baselineKernel));
+    s.prevcallDetour = s.baselineDetour + delta;
+    return s.baselineDetour + delta;
 }
 
 MMRESULT WINAPI DetourTimeSetEvent(UINT           uDelay,
@@ -974,37 +1003,24 @@ MMRESULT WINAPI DetourTimeSetEvent(UINT           uDelay,
         fuEvent);
 }
 
-static LONG baselineKernelGetMessageTime = 0;
-static LONG baselineDetourGetMessageTime = 0;
-static LONG prevcallKernelGetMessageTime = 0;
-static LONG prevcallDetourGetMessageTime = 0;
-static std::atomic<bool> shouldUpdateGetMessageTime = false;
 LONG WINAPI DetourGetMessageTime(VOID)
 {
-    std::unique_lock<std::shared_mutex> lock(mutex);
-    if (pre_factor != SpeedFactor())
+    double speed = SpeedFactor();
+    SP_ExclusiveLockGuard guard(&g_clockGetMessageTime.lock);
+    SP_ClockState<LONG>& s = g_clockGetMessageTime;
+    if (s.lastFactor != speed)
     {
-        pre_factor = SpeedFactor();
-        shouldUpdateAll();
-    }
-    bool expected = true;
-    if (shouldUpdateGetMessageTime.compare_exchange_weak(expected, false))
-    {
-        baselineKernelGetMessageTime = prevcallKernelGetMessageTime;
-        baselineDetourGetMessageTime = prevcallDetourGetMessageTime;
+        s.baselineKernel = s.prevcallKernel;
+        s.baselineDetour = s.prevcallDetour;
+        s.lastFactor = speed;
     }
     LONG now = realGetMessageTime();
-    prevcallKernelGetMessageTime = now;
-    DWORD delta = SpeedFactor() * (now - baselineKernelGetMessageTime);
-    prevcallDetourGetMessageTime = baselineDetourGetMessageTime + delta;
-    return baselineDetourGetMessageTime + delta;
+    s.prevcallKernel = now;
+    LONG delta = static_cast<LONG>(speed * static_cast<double>(now - s.baselineKernel));
+    s.prevcallDetour = s.baselineDetour + delta;
+    return s.baselineDetour + delta;
 }
 
-static DWORD baselineKernelGetTickCount = 0;
-static DWORD baselineDetourGetTickCount = 0;
-static DWORD prevcallKernelGetTickCount = 0;
-static DWORD prevcallDetourGetTickCount = 0;
-static std::atomic<bool> shouldUpdateGetTickCount = false;
 DWORD WINAPI DetourGetTickCount(VOID)
 {
     void* caller = _ReturnAddress();
@@ -1012,30 +1028,22 @@ DWORD WINAPI DetourGetTickCount(VOID)
     {
         return realGetTickCount();
     }
-    std::unique_lock<std::shared_mutex> lock(mutex);
-    if (pre_factor != SpeedFactor())
+    double speed = SpeedFactor();
+    SP_ExclusiveLockGuard guard(&g_clockGetTickCount.lock);
+    SP_ClockState<DWORD>& s = g_clockGetTickCount;
+    if (s.lastFactor != speed)
     {
-        pre_factor = SpeedFactor();
-        shouldUpdateAll();
-    }
-    bool expected = true;
-    if (shouldUpdateGetTickCount.compare_exchange_weak(expected, false))
-    {
-        baselineKernelGetTickCount = prevcallKernelGetTickCount;
-        baselineDetourGetTickCount = prevcallDetourGetTickCount;
+        s.baselineKernel = s.prevcallKernel;
+        s.baselineDetour = s.prevcallDetour;
+        s.lastFactor = speed;
     }
     DWORD now = realGetTickCount();
-    prevcallKernelGetTickCount = now;
-    DWORD delta = SpeedFactor() * (now - baselineKernelGetTickCount);
-    prevcallDetourGetTickCount = baselineDetourGetTickCount + delta;
-    return baselineDetourGetTickCount + delta;
+    s.prevcallKernel = now;
+    DWORD delta = static_cast<DWORD>(speed * static_cast<double>(now - s.baselineKernel));
+    s.prevcallDetour = s.baselineDetour + delta;
+    return s.baselineDetour + delta;
 }
 
-static ULONGLONG baselineKernelGetTickCount64 = 0;
-static ULONGLONG baselineDetourGetTickCount64 = 0;
-static ULONGLONG prevcallKernelGetTickCount64 = 0;
-static ULONGLONG prevcallDetourGetTickCount64 = 0;
-std::atomic<bool> shouldUpdateGetTickCount64 = false;
 ULONGLONG WINAPI DetourGetTickCount64(VOID)
 {
     void* caller = _ReturnAddress();
@@ -1043,30 +1051,22 @@ ULONGLONG WINAPI DetourGetTickCount64(VOID)
     {
         return realGetTickCount64();
     }
-    std::unique_lock<std::shared_mutex> lock(mutex);
-    if (pre_factor != SpeedFactor())
+    double speed = SpeedFactor();
+    SP_ExclusiveLockGuard guard(&g_clockGetTickCount64.lock);
+    SP_ClockState<ULONGLONG>& s = g_clockGetTickCount64;
+    if (s.lastFactor != speed)
     {
-        pre_factor = SpeedFactor();
-        shouldUpdateAll();
-    }
-    bool expected = true;
-    if (shouldUpdateGetTickCount64.compare_exchange_weak(expected, false))
-    {
-        baselineKernelGetTickCount64 = prevcallKernelGetTickCount64;
-        baselineDetourGetTickCount64 = prevcallDetourGetTickCount64;
+        s.baselineKernel = s.prevcallKernel;
+        s.baselineDetour = s.prevcallDetour;
+        s.lastFactor = speed;
     }
     ULONGLONG now = realGetTickCount64();
-    prevcallKernelGetTickCount64 = now;
-    ULONGLONG delta = SpeedFactor() * (now - baselineKernelGetTickCount64);
-    prevcallDetourGetTickCount64 = baselineDetourGetTickCount64 + delta;
-    return baselineDetourGetTickCount64 + delta;
+    s.prevcallKernel = now;
+    ULONGLONG delta = static_cast<ULONGLONG>(speed * static_cast<double>(now - s.baselineKernel));
+    s.prevcallDetour = s.baselineDetour + delta;
+    return s.baselineDetour + delta;
 }
 
-static LARGE_INTEGER baselineKernelQueryPerformanceCounter = { 0 };
-static LARGE_INTEGER baselineDetourQueryPerformanceCounter = { 0 };
-static LARGE_INTEGER prevcallKernelQueryPerformanceCounter = { 0 };
-static LARGE_INTEGER prevcallDetourQueryPerformanceCounter = { 0 };
-static std::atomic<bool> shouldUpdateQueryPerformanceCounter = false;
 BOOL WINAPI DetourQueryPerformanceCounter(LARGE_INTEGER* lpPerformanceCount)
 {
     void* caller = _ReturnAddress();
@@ -1074,60 +1074,32 @@ BOOL WINAPI DetourQueryPerformanceCounter(LARGE_INTEGER* lpPerformanceCount)
     {
         return realQueryPerformanceCounter(lpPerformanceCount);
     }
-    std::unique_lock<std::shared_mutex> lock(mutex);
     if (lpPerformanceCount == NULL)
     {
         return FALSE;
     }
-    if (pre_factor != SpeedFactor())
+    double speed = SpeedFactor();
+    LARGE_INTEGER now = { 0 };
+    BOOL rtncode = realQueryPerformanceCounter(&now);
+    if (rtncode != FALSE)
     {
-        pre_factor = SpeedFactor();
-        shouldUpdateAll();
+        SP_ExclusiveLockGuard guard(&g_clockQueryPerformanceCounter.lock);
+        SP_ClockState<LARGE_INTEGER>& s = g_clockQueryPerformanceCounter;
+        if (s.lastFactor != speed)
+        {
+            s.baselineKernel = s.prevcallKernel;
+            s.baselineDetour = s.prevcallDetour;
+            s.lastFactor = speed;
+        }
+        s.prevcallKernel = now;
+        LONGLONG delta = static_cast<LONGLONG>(
+            speed * static_cast<double>(now.QuadPart - s.baselineKernel.QuadPart));
+        s.prevcallDetour.QuadPart = s.baselineDetour.QuadPart + delta;
+        lpPerformanceCount->QuadPart = s.baselineDetour.QuadPart + delta;
     }
-    // 更新基准时间点
-    bool expected = true;
-    if (shouldUpdateQueryPerformanceCounter.compare_exchange_weak(expected,
-                                                                  false))
-    {
-        baselineKernelQueryPerformanceCounter = prevcallKernelQueryPerformanceCounter;
-        baselineDetourQueryPerformanceCounter = prevcallDetourQueryPerformanceCounter;
-    }
-    BOOL rtncode = realQueryPerformanceCounter(
-        &prevcallKernelQueryPerformanceCounter);
-    if (rtncode == TRUE)
-    {
-        *lpPerformanceCount = prevcallKernelQueryPerformanceCounter;
-    }
-    LONGLONG delta =
-        SpeedFactor() * (lpPerformanceCount->QuadPart -
-                         baselineKernelQueryPerformanceCounter.QuadPart)
-    ;
-    lpPerformanceCount->QuadPart = baselineDetourQueryPerformanceCounter.QuadPart + delta;
-    prevcallDetourQueryPerformanceCounter = *lpPerformanceCount;
     return rtncode;
 }
 
-static LARGE_INTEGER baselineKernelQueryPerformanceFrequency = { 0 };
-BOOL WINAPI DetourQueryPerformanceFrequency(LARGE_INTEGER* lpFrequency)
-{
-    std::unique_lock<std::shared_mutex> lock(mutex);
-    if (lpFrequency == NULL)
-    {
-        return FALSE;
-    }
-    else
-    {
-        BOOL rtncode = realQueryPerformanceFrequency(lpFrequency);
-        lpFrequency->QuadPart = SpeedFactor() * lpFrequency->QuadPart;
-        return rtncode;
-    }
-}
-
-static std::atomic<FILETIME> baselineKernelGetSystemTimeAsFileTime({ 0 });
-static std::atomic<FILETIME> baselineDetourGetSystemTimeAsFileTime({ 0 });
-static std::atomic<FILETIME> prevcallKernelGetSystemTimeAsFileTime({ 0 });
-static std::atomic<FILETIME> prevcallDetourGetSystemTimeAsFileTime({ 0 });
-static std::atomic<bool> shouldUpdateGetSystemTimeAsFileTime = false;
 VOID WINAPI DetourGetSystemTimeAsFileTime(LPFILETIME lpSystemTimeAsFileTime)
 {
     void* caller = _ReturnAddress();
@@ -1136,51 +1108,28 @@ VOID WINAPI DetourGetSystemTimeAsFileTime(LPFILETIME lpSystemTimeAsFileTime)
         realGetSystemTimeAsFileTime(lpSystemTimeAsFileTime);
         return;
     }
-    std::unique_lock<std::shared_mutex> lock(mutex);
     if (lpSystemTimeAsFileTime == NULL)
     {
         return;
     }
-    if (pre_factor != SpeedFactor())
-    {
-        pre_factor = SpeedFactor();
-        shouldUpdateAll();
-    }
-    bool expected = true;
-    if (shouldUpdateGetSystemTimeAsFileTime.compare_exchange_weak(expected,
-                                                                  false))
-    {
-        baselineKernelGetSystemTimeAsFileTime.store(
-            prevcallKernelGetSystemTimeAsFileTime.load());
-        baselineDetourGetSystemTimeAsFileTime.store(
-            prevcallDetourGetSystemTimeAsFileTime.load());
-    }
-    // 从全局变量读取基准点快照到线程栈
-    FILETIME baselineKernelSnapshot = baselineKernelGetSystemTimeAsFileTime.load();
-    ULARGE_INTEGER baselineKernel = { baselineKernelSnapshot.dwLowDateTime,
-                                      baselineKernelSnapshot.dwHighDateTime
-    };
-    FILETIME baselineDetourSnapshot = baselineDetourGetSystemTimeAsFileTime.load();
-    ULARGE_INTEGER baselineDetour = { baselineDetourSnapshot.dwLowDateTime,
-                                      baselineDetourSnapshot.dwHighDateTime
-    };
+    double speed = SpeedFactor();
     FILETIME ftNow = { 0 };
     realGetSystemTimeAsFileTime(&ftNow);
-    prevcallKernelGetSystemTimeAsFileTime.store(ftNow);
-    ULARGE_INTEGER ulNow = { ftNow.dwLowDateTime, ftNow.dwHighDateTime };
-    ULONGLONG delta = SpeedFactor() * (ulNow.QuadPart - baselineKernel.QuadPart);
-    ULARGE_INTEGER ulRtn = { 0 };
-    ulRtn.QuadPart = baselineDetour.QuadPart + delta;
-    prevcallDetourGetSystemTimeAsFileTime.store(
-        { ulRtn.LowPart, ulRtn.HighPart });
-    (*lpSystemTimeAsFileTime) = { ulRtn.LowPart, ulRtn.HighPart };
+    SP_ExclusiveLockGuard guard(&g_clockGetSystemTimeAsFileTime.lock);
+    SP_ClockState<FILETIME>& s = g_clockGetSystemTimeAsFileTime;
+    if (s.lastFactor != speed)
+    {
+        s.baselineKernel = s.prevcallKernel;
+        s.baselineDetour = s.prevcallDetour;
+        s.lastFactor = speed;
+    }
+    s.prevcallKernel = ftNow;
+    ULONGLONG delta = static_cast<ULONGLONG>(
+        speed * static_cast<double>(SP_FileTimeToU64(ftNow) - SP_FileTimeToU64(s.baselineKernel)));
+    s.prevcallDetour = SP_U64ToFileTime(SP_FileTimeToU64(s.baselineDetour) + delta);
+    *lpSystemTimeAsFileTime = s.prevcallDetour;
 }
 
-static std::atomic<FILETIME> baselineKernelGetSystemTimePreciseAsFileTime({ 0 });
-static std::atomic<FILETIME> baselineDetourGetSystemTimePreciseAsFileTime({ 0 });
-static std::atomic<FILETIME> prevcallKernelGetSystemTimePreciseAsFileTime({ 0 });
-static std::atomic<FILETIME> prevcallDetourGetSystemTimePreciseAsFileTime({ 0 });
-static std::atomic<bool> shouldUpdateGetSystemTimePreciseAsFileTime = false;
 VOID WINAPI
 DetourGetSystemTimePreciseAsFileTime(LPFILETIME lpSystemTimeAsFileTime)
 {
@@ -1190,45 +1139,26 @@ DetourGetSystemTimePreciseAsFileTime(LPFILETIME lpSystemTimeAsFileTime)
         realGetSystemTimePreciseAsFileTime(lpSystemTimeAsFileTime);
         return;
     }
-    std::unique_lock<std::shared_mutex> lock(mutex);
     if (lpSystemTimeAsFileTime == NULL)
     {
         return;
     }
-    if (pre_factor != SpeedFactor())
-    {
-        pre_factor = SpeedFactor();
-        shouldUpdateAll();
-    }
-    bool expected = true;
-    if (shouldUpdateGetSystemTimePreciseAsFileTime.compare_exchange_weak(
-            expected, false))
-    {
-        baselineKernelGetSystemTimePreciseAsFileTime.store(
-            prevcallKernelGetSystemTimePreciseAsFileTime.load());
-        baselineDetourGetSystemTimePreciseAsFileTime.store(
-            prevcallDetourGetSystemTimePreciseAsFileTime.load());
-    }
-    // 从全局变量读取基准点快照到线程栈
-    FILETIME baselineKernelSnapshot = baselineKernelGetSystemTimePreciseAsFileTime.load();
-    ULARGE_INTEGER baselineKernel = { baselineKernelSnapshot.dwLowDateTime,
-                                      baselineKernelSnapshot.dwHighDateTime
-    };
-    FILETIME baselineDetourSnapshot = baselineDetourGetSystemTimePreciseAsFileTime.load();
-    ULARGE_INTEGER baselineDetour = { baselineDetourSnapshot.dwLowDateTime,
-                                      baselineDetourSnapshot.dwHighDateTime
-    };
+    double speed = SpeedFactor();
     FILETIME ftNow = { 0 };
     realGetSystemTimePreciseAsFileTime(&ftNow);
-    prevcallKernelGetSystemTimePreciseAsFileTime.store(ftNow);
-    ULARGE_INTEGER ulNow = { ftNow.dwLowDateTime,
-                             ftNow.dwHighDateTime
-    };
-    ULONGLONG delta = SpeedFactor() * (ulNow.QuadPart - baselineKernel.QuadPart);
-    ULARGE_INTEGER ulRtn = { 0 };
-    ulRtn.QuadPart = baselineDetour.QuadPart + delta;
-    prevcallDetourGetSystemTimePreciseAsFileTime.store({ ulRtn.LowPart, ulRtn.HighPart });
-    (*lpSystemTimeAsFileTime) = { ulRtn.LowPart, ulRtn.HighPart };
+    SP_ExclusiveLockGuard guard(&g_clockGetSystemTimePreciseAsFileTime.lock);
+    SP_ClockState<FILETIME>& s = g_clockGetSystemTimePreciseAsFileTime;
+    if (s.lastFactor != speed)
+    {
+        s.baselineKernel = s.prevcallKernel;
+        s.baselineDetour = s.prevcallDetour;
+        s.lastFactor = speed;
+    }
+    s.prevcallKernel = ftNow;
+    ULONGLONG delta = static_cast<ULONGLONG>(
+        speed * static_cast<double>(SP_FileTimeToU64(ftNow) - SP_FileTimeToU64(s.baselineKernel)));
+    s.prevcallDetour = SP_U64ToFileTime(SP_FileTimeToU64(s.baselineDetour) + delta);
+    *lpSystemTimeAsFileTime = s.prevcallDetour;
 }
 
 BOOL WINAPI DetourSetWaitableTimer(
@@ -1291,17 +1221,6 @@ BOOL WINAPI DetourSetWaitableTimerEx(
                                        TolerableDelay);
 }
 
-inline VOID shouldUpdateAll()
-{
-    shouldUpdateTimeGetTime = true;
-    shouldUpdateGetMessageTime = true;
-    shouldUpdateGetTickCount = true;
-    shouldUpdateGetTickCount64 = true;
-    shouldUpdateQueryPerformanceCounter = true;
-    shouldUpdateGetSystemTimeAsFileTime = true;
-    shouldUpdateGetSystemTimePreciseAsFileTime = true;
-}
-
 static DWORD SP_CreateHookAddr(DWORD hookId,
                                const wchar_t* hookName,
                                LPVOID pTarget,
@@ -1347,13 +1266,8 @@ SPEEDPATCH_API DWORD WINAPI SP_Initialize(LPVOID)
 
     // Publish INITIALIZING before any potentially slow hook work. The bridge
     // can distinguish this from DISABLED and can cancel enablement on shutdown.
-    {
-        std::unique_lock<std::shared_mutex> lock(mutex);
-        SP_ClearAudioModuleCaches();
-        SP_LoadFactorFromMapping();
-        pre_factor.store(SP_GetSpeed());
-        shouldUpdateAll();
-    }
+    SP_ClearAudioModuleCaches();
+    SP_LoadFactorFromMapping();
     if (pState == nullptr)
     {
         SP_Install();
@@ -1382,44 +1296,39 @@ SPEEDPATCH_API DWORD WINAPI SP_Initialize(LPVOID)
         return SP_EncodeMhError(SP_INIT_MINHOOK_ERROR, status);
     }
 
+    double initialFactor = SpeedFactor();
     FILETIME now = { 0 };
-    baselineKernelTimeGetTime = timeGetTime();
-    prevcallKernelTimeGetTime = baselineKernelTimeGetTime;
-    baselineDetourTimeGetTime = baselineKernelTimeGetTime;
-    prevcallDetourTimeGetTime = baselineKernelTimeGetTime;
+    g_clockTimeGetTime.baselineKernel = g_clockTimeGetTime.prevcallKernel =
+        g_clockTimeGetTime.baselineDetour = g_clockTimeGetTime.prevcallDetour = timeGetTime();
+    g_clockTimeGetTime.lastFactor = initialFactor;
 
-    baselineKernelGetMessageTime = GetMessageTime();
-    prevcallKernelGetMessageTime = baselineKernelGetMessageTime;
-    baselineDetourGetMessageTime = baselineKernelGetMessageTime;
-    prevcallDetourGetMessageTime = baselineKernelGetMessageTime;
+    g_clockGetMessageTime.baselineKernel = g_clockGetMessageTime.prevcallKernel =
+        g_clockGetMessageTime.baselineDetour = g_clockGetMessageTime.prevcallDetour = GetMessageTime();
+    g_clockGetMessageTime.lastFactor = initialFactor;
 
-    baselineKernelGetTickCount = GetTickCount();
-    prevcallKernelGetTickCount = baselineKernelGetTickCount;
-    baselineDetourGetTickCount = baselineKernelGetTickCount;
-    prevcallDetourGetTickCount = baselineKernelGetTickCount;
+    g_clockGetTickCount.baselineKernel = g_clockGetTickCount.prevcallKernel =
+        g_clockGetTickCount.baselineDetour = g_clockGetTickCount.prevcallDetour = GetTickCount();
+    g_clockGetTickCount.lastFactor = initialFactor;
 
-    baselineKernelGetTickCount64 = GetTickCount64();
-    prevcallKernelGetTickCount64 = baselineKernelGetTickCount64;
-    baselineDetourGetTickCount64 = baselineKernelGetTickCount64;
-    prevcallDetourGetTickCount64 = baselineKernelGetTickCount64;
+    g_clockGetTickCount64.baselineKernel = g_clockGetTickCount64.prevcallKernel =
+        g_clockGetTickCount64.baselineDetour = g_clockGetTickCount64.prevcallDetour = GetTickCount64();
+    g_clockGetTickCount64.lastFactor = initialFactor;
 
-    QueryPerformanceCounter(&baselineKernelQueryPerformanceCounter);
-    prevcallKernelQueryPerformanceCounter = baselineKernelQueryPerformanceCounter;
-    baselineDetourQueryPerformanceCounter = baselineKernelQueryPerformanceCounter;
-    prevcallDetourQueryPerformanceCounter = baselineKernelQueryPerformanceCounter;
-    QueryPerformanceFrequency(&baselineKernelQueryPerformanceFrequency);
+    LARGE_INTEGER qpcNow = { 0 };
+    QueryPerformanceCounter(&qpcNow);
+    g_clockQueryPerformanceCounter.baselineKernel = g_clockQueryPerformanceCounter.prevcallKernel =
+        g_clockQueryPerformanceCounter.baselineDetour = g_clockQueryPerformanceCounter.prevcallDetour = qpcNow;
+    g_clockQueryPerformanceCounter.lastFactor = initialFactor;
 
     GetSystemTimeAsFileTime(&now);
-    baselineKernelGetSystemTimeAsFileTime.store(now);
-    prevcallKernelGetSystemTimeAsFileTime.store(now);
-    baselineDetourGetSystemTimeAsFileTime.store(now);
-    prevcallDetourGetSystemTimeAsFileTime.store(now);
+    g_clockGetSystemTimeAsFileTime.baselineKernel = g_clockGetSystemTimeAsFileTime.prevcallKernel =
+        g_clockGetSystemTimeAsFileTime.baselineDetour = g_clockGetSystemTimeAsFileTime.prevcallDetour = now;
+    g_clockGetSystemTimeAsFileTime.lastFactor = initialFactor;
 
     GetSystemTimePreciseAsFileTime(&now);
-    baselineKernelGetSystemTimePreciseAsFileTime.store(now);
-    prevcallKernelGetSystemTimePreciseAsFileTime.store(now);
-    baselineDetourGetSystemTimePreciseAsFileTime.store(now);
-    prevcallDetourGetSystemTimePreciseAsFileTime.store(now);
+    g_clockGetSystemTimePreciseAsFileTime.baselineKernel = g_clockGetSystemTimePreciseAsFileTime.prevcallKernel =
+        g_clockGetSystemTimePreciseAsFileTime.baselineDetour = g_clockGetSystemTimePreciseAsFileTime.prevcallDetour = now;
+    g_clockGetSystemTimePreciseAsFileTime.lastFactor = initialFactor;
 
     DWORD hookError = SP_CreateHook(1, L"Sleep", &Sleep, &DetourSleep, &realSleep);
     if (hookError == ERROR_SUCCESS)

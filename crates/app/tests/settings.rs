@@ -94,16 +94,8 @@ fn partial_and_corrupt_json_backfills_defaults() {
 }
 
 #[test]
-fn supports_legacy_settings_wrapper_and_corrupt_files() {
-    let path = temp_settings_path("wrapper");
-    fs::write(
-        &path,
-        r#"{"settings":{"increaseSpeedShortcut":"Ctrl+Alt+K","gear5Speed":250.0}}"#,
-    )
-    .unwrap();
-    let wrapped = load_settings(&path);
-    assert_eq!(wrapped.increase_speed_shortcut, "Ctrl+Alt+K");
-    assert_eq!(wrapped.gear5_speed, 250.0);
+fn repairs_invalid_values_and_backs_up_corrupt_files() {
+    let path = temp_settings_path("corrupt-and-repair");
 
     fs::write(
         &path,

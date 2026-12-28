@@ -1,6 +1,4 @@
-import { ComboBox, ListView, ScrollView } from "std-widgets.slint";
-
-export struct AppText {
+struct AppText {
     app-title: string,
     app-direct32: string,
     titlebar-cpu: string,
@@ -9,6 +7,8 @@ export struct AppText {
     tab-settings: string,
     tab-about: string,
     system-detecting: string,
+    speed-title: string,
+    speed-reset-label: string,
     speed-step-down: string,
     speed-step-up: string,
     speed-reset-button: string,
@@ -21,7 +21,6 @@ export struct AppText {
     process-title: string,
     process-search: string,
     process-asura: string,
-    process-only32: string,
     process-unsupported64: string,
     process-col-pid: string,
     process-col-name: string,
@@ -30,6 +29,9 @@ export struct AppText {
     process-loading: string,
     process-no-results: string,
     detail-no-selection: string,
+    detail-title: string,
+    detail-arch-label: string,
+    detail-last-error: string,
     detail-memory: string,
     detail-exe-path: string,
     detail-admin: string,
@@ -67,7 +69,7 @@ export struct AppText {
     about-system: string,
 }
 
-export struct ProcessRow {
+struct ProcessRow {
     pid: int,
     name: string,
     window-title: string,
@@ -81,101 +83,223 @@ export struct ProcessRow {
     can-retry: bool,
 }
 
-export struct ModuleRow {
+struct ModuleRow {
     name: string,
     path: string,
     base: string,
     size: string,
 }
 
-component GoldButton inherits Rectangle {
-    in property <string> label;
-    in property <bool> active: false;
-    in property <bool> primary: false;
-    in property <bool> compact: false;
-    callback clicked();
-
-    height: root.compact ? 24px : 28px;
-    min-width: 30px;
-    border-radius: 4px;
-    border-width: 1px;
-    border-color: root.active || root.primary ? #c9a96e : #3b3127;
-    background: touch.pressed ? #34271c : (root.primary ? #c9a96e : (root.active ? #2c2117 : (touch.has-hover ? #251e18 : #1c1814)));
-
-    Text {
-        text: root.label;
-        color: root.primary ? #181412 : #e6dcc8;
-        font-size: root.compact ? 11px : 12px;
-        font-weight: root.active || root.primary ? 600 : 400;
-        horizontal-alignment: center;
-        vertical-alignment: center;
-        overflow: elide;
+global MuiColors {
+    public pure function keycap-label(seg: string) -> string {
+        return (seg == "ArrowUp" || seg == "Up") ? "↑"
+            : (seg == "ArrowDown" || seg == "Down") ? "↓"
+            : (seg == "ArrowLeft" || seg == "Left") ? "←"
+            : (seg == "ArrowRight" || seg == "Right") ? "→"
+            : seg;
     }
-
-    touch := TouchArea {
-        mouse-cursor: pointer;
-        clicked => { root.clicked(); }
-    }
+    out property <color> canvas: #0a0a0a;
+    out property <color> paper: #181412;
+    out property <color> primary: #c9a96e;
+    out property <color> secondary: #8b1a1a;
+    out property <color> crimson: #d94a4a;
+    out property <color> text-primary: #e6dcc8;
+    out property <color> text-secondary: #a8987a;
+    out property <color> text-muted: #665d50;
+    out property <color> divider: rgba(201, 169, 110, 0.18);
+    out property <color> hover: rgba(230, 220, 200, 0.06);
+    out property <color> selected: rgba(201, 169, 110, 0.12);
+    out property <color> selected-hover: rgba(201, 169, 110, 0.18);
+    out property <color> warning: #ffa726;
+    out property <color> error: #f44336;
+    out property <color> success: #2e7d32;
+    out property <color> success-light: #66bb6a;
 }
 
-component NavButton inherits Rectangle {
-    in property <string> glyph;
-    in property <string> label;
-    in property <bool> active: false;
-    callback clicked();
+component SvgIcon inherits Path {
+    in property <string> icon-name: "";
+    in property <color> icon-color: MuiColors.text-secondary;
 
-    height: 58px;
-    border-radius: 5px;
-    background: touch.has-hover && !root.active ? #211b16 : (root.active ? #2a2119 : transparent);
+    horizontal-stretch: 0;
+    vertical-stretch: 0;
+    width: 20px;
+    height: 20px;
+    viewbox-width: 24;
+    viewbox-height: 24;
+    fill: root.icon-color;
+    stroke: transparent;
+    commands: root.icon-name == "developer-board" ? "M22 9V7h-2V5c0-1.1-.9-2-2-2H4c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2v-2h2v-2h-2v-2h2v-2h-2V9zm-4 10H4V5h14zM6 13h5v4H6zm6-6h4v3h-4zM6 7h5v5H6zm6 4h4v6h-4z"
+        : root.icon-name == "speed" ? "m20.38 8.57-1.23 1.85a8 8 0 0 1-.22 7.58H5.07A8 8 0 0 1 15.58 6.85l1.85-1.23A10 10 0 0 0 3.35 19a2 2 0 0 0 1.72 1h13.85a2 2 0 0 0 1.74-1 10 10 0 0 0-.27-10.44zm-9.79 6.84a2 2 0 0 0 2.83 0l5.66-8.49-8.49 5.66a2 2 0 0 0 0 2.83"
+        : root.icon-name == "settings" ? "M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58c.18-.14.23-.41.12-.61l-1.92-3.32c-.12-.22-.37-.29-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54c-.04-.24-.24-.41-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58c-.18.14-.23.41-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6"
+        : root.icon-name == "info" ? "M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2m1 15h-2v-6h2zm0-8h-2V7h2z"
+        : root.icon-name == "info-outlined" ? "M11 7h2v2h-2zm0 4h2v6h-2zm1-9C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2m0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8"
+        : root.icon-name == "memory" ? "M15 9H9v6h6zm-2 4h-2v-2h2zm8-2V9h-2V7c0-1.1-.9-2-2-2h-2V3h-2v2h-2V3H9v2H7c-1.1 0-2 .9-2 2v2H3v2h2v2H3v2h2v2c0 1.1.9 2 2 2h2v2h2v-2h2v2h2v-2h2c1.1 0 2-.9 2-2v-2h2v-2h-2v-2zm-4 6H7V7h10z"
+        : root.icon-name == "search" ? "M15.5 14h-.79l-.28-.27C15.41 12.59 16 11.11 16 9.5 16 5.91 13.09 3 9.5 3S3 5.91 3 9.5 5.91 16 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14"
+        : root.icon-name == "window" ? "M11 11V3H5c-1.1 0-2 .9-2 2v6zm2 0h8V5c0-1.1-.9-2-2-2h-6zm-2 2H3v6c0 1.1.9 2 2 2h6zm2 0v8h6c1.1 0 2-.9 2-2v-6z"
+        : root.icon-name == "extension" ? "M20.5 11H19V7c0-1.1-.9-2-2-2h-4V3.5C13 2.12 11.88 1 10.5 1S8 2.12 8 3.5V5H4c-1.1 0-1.99.9-1.99 2v3.8H3.5c1.49 0 2.7 1.21 2.7 2.7s-1.21 2.7-2.7 2.7H2V20c0 1.1.9 2 2 2h3.8v-1.5c0-1.49 1.21-2.7 2.7-2.7 1.49 0 2.7 1.21 2.7 2.7V22H17c1.1 0 2-.9 2-2v-4h1.5c1.38 0 2.5-1.12 2.5-2.5S21.88 11 20.5 11"
+        : root.icon-name == "remove" ? "M19 13H5v-2h14z"
+        : root.icon-name == "add" ? "M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6z"
+        : root.icon-name == "close" ? "M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"
+        : root.icon-name == "maximize" ? "M18 4H6c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2m0 14H6V6h12z"
+        : root.icon-name == "error-outline" ? "M11 15h2v2h-2zm0-8h2v6h-2zm.99-5C6.47 2 2 6.48 2 12s4.47 10 9.99 10C17.52 22 22 17.52 22 12S17.52 2 11.99 2M12 20c-4.42 0-8-3.58-8-8s3.58-8 8-8 8 3.58 8 8-3.58 8-8 8"
+        : root.icon-name == "power" ? "M13 3h-2v10h2zm4.83 2.17-1.42 1.42C17.99 7.86 19 9.81 19 12c0 3.87-3.13 7-7 7s-7-3.13-7-7c0-2.19 1.01-4.14 2.58-5.42L6.17 5.17C4.23 6.82 3 9.26 3 12c0 4.97 4.03 9 9 9s9-4.03 9-9c0-2.74-1.23-5.18-3.17-6.83"
+        : root.icon-name == "pin" ? "M16 9V4h1c.55 0 1-.45 1-1s-.45-1-1-1H7c-.55 0-1 .45-1 1s.45 1 1 1h1v5c0 1.66-1.34 3-3 3v2h5.97v7l1 1 1-1v-7H19v-2c-1.66 0-3-1.34-3-3"
+        : root.icon-name == "language" ? "M11.99 2C6.47 2 2 6.48 2 12s4.47 10 9.99 10C17.52 22 22 17.52 22 12S17.52 2 11.99 2m6.93 6h-2.95c-.32-1.25-.78-2.45-1.38-3.56 1.84.63 3.37 1.91 4.33 3.56M12 4.04c.83 1.2 1.48 2.53 1.91 3.96h-3.82c.43-1.43 1.08-2.76 1.91-3.96M4.26 14C4.1 13.36 4 12.69 4 12s.1-1.36.26-2h3.38c-.08.66-.14 1.32-.14 2 0 .68.06 1.34.14 2zm.82 2h2.95c.32 1.25.78 2.45 1.38 3.56-1.84-.63-3.37-1.9-4.33-3.56m2.95-8H5.08c.96-1.66 2.49-2.93 4.33-3.56C8.81 5.55 8.35 6.75 8.03 8M12 19.96c-.83-1.2-1.48-2.53-1.91-3.96h3.82c-.43 1.43-1.08 2.76-1.91 3.96M14.34 14H9.66c-.09-.66-.16-1.32-.16-2 0-.68.07-1.35.16-2h4.68c.09.65.16 1.32.16 2 0 .68-.07 1.34-.16 2m.25 5.56c.6-1.11 1.06-2.31 1.38-3.56h2.95c-.96 1.65-2.49 2.93-4.33 3.56M16.36 14c.08-.66.14-1.32.14-2 0-.68-.06-1.34-.14-2h3.38c.16.64.26 1.31.26 2s-.1 1.36-.26 2z"
+        : root.icon-name == "tune" ? "M3 17v2h6v-2zM3 5v2h10V5zm10 16v-2h8v-2h-8v-2h-2v6zM7 9v2H3v2h4v2h2V9zm14 4v-2H11v2zm-6-4h2V7h4V5h-4V3h-2z"
+        : root.icon-name == "chevron-down" ? "M7.41 8.59 12 13.17l4.59-4.58L18 10l-6 6-6-6z"
+        : "";
+}
 
-    Rectangle {
+component StatRing inherits Rectangle {
+    in property <float> pct: 0;
+    in property <color> ring-color: MuiColors.primary;
+    in property <string> value-label: "0%";
+    in property <string> caption-label: "CPU";
+    in property <length> caption-max-width: 64px;
+
+    horizontal-stretch: 0;
+    height: 32px;
+    width: 28px + 7px + min(root.caption-max-width, max(value-text.preferred-width, cap-text.preferred-width));
+    property <float> clamped-pct: clamp(root.pct, 0, 100);
+    property <angle> sweep-angle: root.clamped-pct * 3.6deg;
+    property <string> ring-commands: "M 14 3.5 A 10.5 10.5 0 " + (root.clamped-pct > 50 ? "1" : "0") + " 1 " + (14 + 10.5 * sin(root.sweep-angle)).to-fixed(3) + " " + (14 - 10.5 * cos(root.sweep-angle)).to-fixed(3);
+
+    ring := Rectangle {
         x: 0;
-        y: 13px;
-        width: 3px;
-        height: 32px;
-        border-radius: 2px;
-        background: root.active ? #c9a96e : transparent;
+        y: (parent.height - self.height) / 2;
+        width: 28px;
+        height: 28px;
+        Path {
+            width: parent.width;
+            height: parent.height;
+            viewbox-x: 0;
+            viewbox-y: 0;
+            viewbox-width: 28;
+            viewbox-height: 28;
+            fill: transparent;
+            stroke: rgba(201, 169, 110, 0.18);
+            stroke-width: 2.5px;
+            commands: "M 14 3.5 A 10.5 10.5 0 1 1 13.99 3.5";
+        }
+        if root.clamped-pct >= 99.8 : Path {
+            width: parent.width;
+            height: parent.height;
+            viewbox-x: 0;
+            viewbox-y: 0;
+            viewbox-width: 28;
+            viewbox-height: 28;
+            fill: transparent;
+            stroke: root.ring-color;
+            stroke-width: 2.5px;
+            stroke-line-cap: LineCap.round;
+            commands: "M 14 3.5 A 10.5 10.5 0 1 1 13.99 3.5";
+        }
+        if root.clamped-pct > 0.3 && root.clamped-pct < 99.8 : Path {
+            width: parent.width;
+            height: parent.height;
+            viewbox-x: 0;
+            viewbox-y: 0;
+            viewbox-width: 28;
+            viewbox-height: 28;
+            fill: transparent;
+            stroke: root.ring-color;
+            stroke-width: 2.5px;
+            stroke-line-cap: LineCap.round;
+            commands: root.ring-commands;
+        }
     }
 
-    VerticalLayout {
-        padding-top: 8px;
+    labels := VerticalLayout {
+        x: ring.width + 7px;
+        y: 0;
+        height: parent.height;
+        alignment: center;
         spacing: 2px;
-        Text {
-            text: root.glyph;
-            color: root.active ? #c9a96e : #a8987a;
-            font-size: 17px;
-            horizontal-alignment: center;
-        }
-        Text {
-            text: root.label;
-            color: root.active ? #e6dcc8 : #a8987a;
+        value-text := Text {
+            text: root.value-label;
+            color: MuiColors.text-primary;
             font-size: 11px;
-            font-weight: root.active ? 600 : 400;
-            horizontal-alignment: center;
+            font-weight: 700;
+            height: 13px;
+            max-width: root.caption-max-width;
+            overflow: elide;
         }
-    }
-
-    touch := TouchArea {
-        mouse-cursor: pointer;
-        clicked => { root.clicked(); }
+        cap-text := Text {
+            text: root.caption-label;
+            color: MuiColors.text-muted;
+            font-size: 9px;
+            height: 11px;
+            max-width: root.caption-max-width;
+            overflow: elide;
+        }
     }
 }
 
 component WindowButton inherits Rectangle {
-    in property <string> glyph;
+    horizontal-stretch: 0;
+    in property <string> icon-name: "remove";
     in property <bool> danger: false;
     callback clicked();
 
     width: 46px;
     height: 48px;
-    background: touch.has-hover ? (root.danger ? #b3261e : #2b231d) : transparent;
+    background: touch.has-hover ? (root.danger ? #C42B1C : MuiColors.hover) : transparent;
 
+    SvgIcon {
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        width: root.icon-name == "maximize" ? 14px : 16px;
+        height: root.icon-name == "maximize" ? 14px : 16px;
+        icon-name: root.icon-name;
+        icon-color: touch.has-hover && root.danger ? #ffffff : MuiColors.text-secondary;
+    }
+
+    touch := TouchArea {
+        mouse-cursor: default;
+        clicked => { root.clicked(); }
+    }
+}
+
+component NavTab inherits Rectangle {
+    horizontal-stretch: 0;
+    in property <string> icon-name: "speed";
+    in property <string> label: "";
+    in property <bool> active: false;
+    callback clicked();
+
+    height: 62px;
+    background: touch.pressed ? rgba(230, 220, 200, 0.09) : (touch.has-hover ? MuiColors.hover : transparent);
+    animate background { duration: 120ms; }
+
+    SvgIcon {
+        x: (parent.width - self.width) / 2;
+        y: 12px;
+        width: 20px;
+        height: 20px;
+        icon-name: root.icon-name;
+        icon-color: root.active ? MuiColors.primary : MuiColors.text-secondary;
+    }
     Text {
-        text: root.glyph;
-        color: touch.has-hover && root.danger ? white : #d8c9ad;
-        font-size: 15px;
+        x: 2px;
+        width: parent.width - 4px;
+        y: 37px;
+        height: 16px;
+        text: root.label;
+        color: root.active ? MuiColors.primary : MuiColors.text-secondary;
+        font-size: 11px;
+        font-weight: root.active ? 600 : 400;
         horizontal-alignment: center;
         vertical-alignment: center;
+        overflow: elide;
+    }
+
+    Rectangle {
+        x: parent.width - 2px;
+        y: 10px;
+        width: 2px;
+        height: parent.height - 20px;
+        border-radius: 1px;
+        background: root.active ? MuiColors.primary : transparent;
     }
 
     touch := TouchArea {
@@ -185,25 +309,33 @@ component WindowButton inherits Rectangle {
 }
 
 component ToggleSwitch inherits Rectangle {
+    horizontal-stretch: 0;
     in property <bool> checked: false;
     in property <bool> interactive: true;
     callback toggled();
 
-    width: 36px;
-    height: 20px;
-    border-radius: 10px;
-    border-width: 1px;
-    border-color: !root.interactive ? #352f29 : (root.checked ? #d4b77e : #594d3f);
-    background: !root.interactive ? #26221e : (root.checked ? #c9a96e : #3a332b);
+    width: 34px;
+    height: 18px;
+    background: transparent;
+    property <color> track-color: !root.interactive ? #2a2521 : (root.checked ? MuiColors.primary : #3d352e);
 
     Rectangle {
-        x: root.checked ? root.width - 17px : 3px;
-        y: 3px;
-        width: 12px;
-        height: 12px;
-        border-radius: 6px;
-        background: !root.interactive ? #766d62 : (root.checked ? #181412 : #c8b89b);
-        animate x { duration: 100ms; }
+        x: 0;
+        y: 2px;
+        width: 34px;
+        height: 14px;
+        border-radius: 7px;
+        background: root.track-color;
+        animate background { duration: 120ms; }
+    }
+    Rectangle {
+        x: root.checked ? 17px : 3px;
+        y: 2px;
+        width: 14px;
+        height: 14px;
+        border-radius: 7px;
+        background: root.checked && root.interactive ? #181412 : #a8987a;
+        animate x { duration: 120ms; easing: ease-out; }
     }
 
     TouchArea {
@@ -213,38 +345,76 @@ component ToggleSwitch inherits Rectangle {
     }
 }
 
+component FilterChip inherits Rectangle {
+    horizontal-stretch: 0;
+    in property <string> label: "";
+    in property <bool> active: false;
+    callback clicked();
+
+    height: 24px;
+    width: max(46px, chip-text.preferred-width + 22px);
+    border-radius: 12px;
+    border-width: 1px;
+    border-color: root.active ? MuiColors.primary : rgba(201, 169, 110, 0.3);
+    background: root.active ? rgba(201, 169, 110, 0.22) : (touch.has-hover ? MuiColors.hover : transparent);
+
+    chip-text := Text {
+        x: 10px;
+        width: parent.width - 20px;
+        height: parent.height;
+        text: root.label;
+        color: root.active ? MuiColors.primary : MuiColors.text-secondary;
+        font-size: 11px;
+        font-weight: 600;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
 component SearchInput inherits Rectangle {
     in-out property <string> text;
     in property <string> placeholder;
     callback edited(string);
 
-    height: 31px;
+    height: 30px;
     border-radius: 4px;
     border-width: 1px;
-    border-color: input.has-focus ? #c9a96e : #3b3229;
-    background: #0e0c0a;
+    border-color: input.has-focus ? MuiColors.primary : rgba(201, 169, 110, 0.28);
+    background: #12100e;
 
+    SvgIcon {
+        x: 9px;
+        y: (parent.height - self.height) / 2;
+        width: 15px;
+        height: 15px;
+        icon-name: "search";
+        icon-color: input.has-focus ? MuiColors.primary : MuiColors.text-muted;
+    }
     if root.text == "" : Text {
-        x: 10px;
+        x: 30px;
         y: 0;
-        width: parent.width - 20px;
+        width: parent.width - 38px;
         height: parent.height;
         text: root.placeholder;
-        color: #786c5c;
+        color: MuiColors.text-muted;
         font-size: 12px;
         vertical-alignment: center;
         overflow: elide;
     }
 
     input := TextInput {
-        x: 10px;
+        x: 30px;
         y: 0;
-        width: parent.width - 20px;
+        width: parent.width - 38px;
         height: parent.height;
         text <=> root.text;
-        color: #e6dcc8;
-        selection-background-color: #8b1a1a;
-        selection-foreground-color: white;
+        color: MuiColors.text-primary;
+        selection-background-color: MuiColors.secondary;
+        selection-foreground-color: #ffffff;
         font-size: 12px;
         vertical-alignment: center;
         single-line: true;
@@ -252,118 +422,145 @@ component SearchInput inherits Rectangle {
     }
 }
 
-component ShortcutCapture inherits Rectangle {
-    in property <string> value;
-    in property <string> not-set-label;
-    in property <string> placeholder;
-    in property <string> capture-label;
-    in property <string> clear-label;
-    in property <int> action;
-    callback captured(int, string, bool, bool, bool, bool) -> bool;
-    callback cleared(int);
+component IconStepButton inherits Rectangle {
+    horizontal-stretch: 0;
+    in property <string> icon-name: "add";
+    in property <bool> enabled: true;
+    callback clicked();
 
-    height: 32px;
+    width: 28px;
+    height: 28px;
     border-radius: 4px;
+    border-width: 1px;
+    border-color: root.enabled ? rgba(201, 169, 110, 0.24) : rgba(201, 169, 110, 0.12);
+    background: root.enabled && touch.has-hover ? MuiColors.hover : transparent;
+    opacity: root.enabled ? 1.0 : 0.45;
+
+    SvgIcon {
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        width: 15px;
+        height: 15px;
+        icon-name: root.icon-name;
+        icon-color: MuiColors.text-secondary;
+    }
+    touch := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+component Stepper inherits Rectangle {
+    horizontal-stretch: 0;
+    in property <string> value: "";
+    callback adjust(bool);
+
+    height: 28px;
+    width: 28px + 1px + 42px + 1px + 28px;
+    border-radius: 4px;
+    border-width: 1px;
+    border-color: rgba(201, 169, 110, 0.24);
+    background: #12100e;
 
     HorizontalLayout {
-        spacing: 6px;
-
+        spacing: 0px;
+        min-btn := Rectangle {
+            width: 26px;
+            height: 26px;
+            background: min-touch.has-hover ? MuiColors.hover : transparent;
+            SvgIcon {
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
+                width: 12px;
+                height: 12px;
+                icon-name: "remove";
+                icon-color: MuiColors.text-secondary;
+            }
+            min-touch := TouchArea {
+                mouse-cursor: pointer;
+                clicked => { root.adjust(false); }
+            }
+        }
         Rectangle {
-            horizontal-stretch: 1;
-            height: 30px;
-            border-radius: 4px;
-            border-width: 1px;
-            border-color: shortcut-input.has-focus ? #c9a96e : #3b3229;
-            background: #0e0c0a;
-
-            shortcut-input := TextInput {
-                x: 8px;
-                y: 2px;
-                width: parent.width - 16px;
-                height: parent.height - 4px;
-                text: shortcut-input.has-focus
-                    ? root.placeholder
-                    : (root.value == "" ? root.not-set-label : root.value);
-                read-only: true;
-                color: shortcut-input.has-focus
-                    ? #a8987a
-                    : (root.value == "" ? #786c5c : #e6dcc8);
-                selection-background-color: #8b1a1a;
-                selection-foreground-color: white;
-                font-size: 11px;
-                vertical-alignment: center;
-                single-line: true;
-                key-pressed(event) => {
-                    if (root.captured(
-                        root.action,
-                        event.text,
-                        event.modifiers.control,
-                        event.modifiers.shift,
-                        event.modifiers.alt,
-                        event.modifiers.meta
-                    )) {
-                        shortcut-input.clear-focus();
-                    }
-                    return accept;
-                }
-            }
+            width: 1px;
+            background: rgba(201, 169, 110, 0.14);
         }
-
-        GoldButton {
-            width: 64px;
-            compact: true;
-            label: root.capture-label;
-            clicked => {
-                shortcut-input.focus();
-            }
+        Text {
+            min-width: 42px;
+            text: root.value;
+            color: MuiColors.text-primary;
+            font-size: 11px;
+            horizontal-alignment: center;
+            vertical-alignment: center;
         }
-
-        GoldButton {
-            width: 52px;
-            compact: true;
-            label: root.clear-label;
-            clicked => { root.cleared(root.action); }
+        Rectangle {
+            width: 1px;
+            background: rgba(201, 169, 110, 0.14);
+        }
+        Rectangle {
+            width: 26px;
+            height: 26px;
+            background: plus-touch.has-hover ? MuiColors.hover : transparent;
+            SvgIcon {
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
+                width: 12px;
+                height: 12px;
+                icon-name: "add";
+                icon-color: MuiColors.text-secondary;
+            }
+            plus-touch := TouchArea {
+                mouse-cursor: pointer;
+                clicked => { root.adjust(true); }
+            }
         }
     }
 }
 
 component SpeedSlider inherits Rectangle {
     in-out property <float> value: 0;
+    in property <color> accent: MuiColors.primary;
     callback changed(int);
 
     height: 30px;
     property <float> ratio: clamp((root.value + 999) / 1998, 0, 1);
 
-    track := Rectangle {
-        x: 9px;
-        y: 13px;
-        width: parent.width - 18px;
+    Rectangle {
+        x: 7px;
+        y: (parent.height - self.height) / 2;
+        width: parent.width - 14px;
         height: 4px;
         border-radius: 2px;
-        background: #342d26;
+        background: #3d352e;
     }
-
     Rectangle {
-        x: 9px;
-        y: 13px;
-        width: max(0px, track.width * root.ratio);
+        x: 7px;
+        y: (parent.height - self.height) / 2;
+        width: max(0px, (parent.width - 14px) * root.ratio);
         height: 4px;
         border-radius: 2px;
-        background: #c9a96e;
+        background: root.accent;
     }
-
     Rectangle {
-        x: 9px + track.width * root.ratio - 6px;
-        y: 8px;
+        x: 7px + (parent.width - 14px) * root.ratio - 11px;
+        y: (parent.height - self.height) / 2;
+        width: 22px;
+        height: 22px;
+        border-radius: 11px;
+        background: root.accent;
+        opacity: touch.pressed ? 0.3 : (touch.has-hover ? 0.2 : 0.0);
+    }
+    Rectangle {
+        x: 7px + (parent.width - 14px) * root.ratio - 7px;
+        y: (parent.height - self.height) / 2;
         width: 14px;
         height: 14px;
         border-radius: 7px;
-        border-width: 2px;
-        border-color: #f0dfb7;
-        background: #c9a96e;
+        background: root.accent;
     }
 
-    TouchArea {
+    touch := TouchArea {
         width: 100%;
         height: 100%;
         mouse-cursor: pointer;
@@ -372,12 +569,16 @@ component SpeedSlider inherits Rectangle {
                 root.set-from-x(self.mouse-x);
             }
         }
-        moved => { root.set-from-x(self.mouse-x); }
+        moved => {
+            if (self.pressed) {
+                root.set-from-x(self.mouse-x);
+            }
+        }
     }
 
     public function set-from-x(pointer-x: length) {
-        let usable = max(1px, root.width - 18px);
-        let position = clamp(pointer-x - 9px, 0px, usable);
+        let usable = max(1px, root.width - 14px);
+        let position = clamp(pointer-x - 7px, 0px, usable);
         let next = round(-999 + (position / usable) * 1998);
         if (next != round(root.value)) {
             root.value = next;
@@ -386,29 +587,203 @@ component SpeedSlider inherits Rectangle {
     }
 }
 
-component DetailLine inherits Rectangle {
-    in property <string> label;
-    in property <string> value;
-    in property <color> value-color: #e6dcc8;
+component StatusPill inherits Rectangle {
+    horizontal-stretch: 0;
+    in property <string> label: "";
+    in property <color> pill-color: MuiColors.primary;
+    in property <bool> outlined: false;
+    in property <bool> filled: true;
 
-    height: 22px;
+    height: 20px;
+    width: pill-text.preferred-width + 16px;
+    border-radius: 10px;
+    border-width: root.outlined ? 1px : 0px;
+    border-color: root.pill-color;
+    background: root.outlined ? transparent : (root.filled ? root.pill-color.with-alpha(0.22) : root.pill-color);
+
+    pill-text := Text {
+        width: 100%;
+        height: parent.height;
+        text: root.label;
+        color: root.outlined || root.filled ? root.pill-color : #ffffff;
+        font-size: 11px;
+        font-weight: 600;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+}
+
+component ChipTag inherits Rectangle {
+    horizontal-stretch: 0;
+    in property <string> label: "";
+    in property <color> chip-bg: MuiColors.primary;
+    in property <color> chip-fg: #181412;
+
+    height: 20px;
+    width: chip-label.preferred-width + 14px;
+    border-radius: 10px;
+    background: root.chip-bg;
+
+    chip-label := Text {
+        width: 100%;
+        height: parent.height;
+        text: root.label;
+        color: root.chip-fg;
+        font-size: 11px;
+        font-weight: 700;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+}
+
+component KeyCap inherits Rectangle {
+    horizontal-stretch: 0;
+    in property <string> label: "";
+    height: 20px;
+    width: key-text.preferred-width + 14px;
+    border-radius: 4px;
+    border-width: 1px;
+    border-color: rgba(201, 169, 110, 0.3);
+    background: #221d19;
+
+    key-text := Text {
+        width: 100%;
+        height: parent.height;
+        text: root.label;
+        color: MuiColors.text-primary;
+        font-family: "Consolas";
+        font-size: 11px;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+}
+
+component ShortcutField inherits Rectangle {
+    in property <string> value: "";
+    in property <[string]> parts: [];
+    in property <string> not-set-label: "Not set";
+    in property <string> press-label: "Press shortcut";
+    in property <int> action: 0;
+    callback captured(int, string, bool, bool, bool, bool) -> bool;
+    callback cleared(int);
+
+    height: 32px;
+    min-width: 120px;
+    border-radius: 4px;
+    border-width: 1px;
+    border-color: capture-scope.has-focus ? MuiColors.primary : (field-touch.has-hover ? rgba(201, 169, 110, 0.42) : rgba(201, 169, 110, 0.22));
+    background: capture-scope.has-focus ? rgba(201, 169, 110, 0.1) : #14110f;
+
+    field-touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { capture-scope.focus(); }
+    }
+
     HorizontalLayout {
-        spacing: 8px;
-        Text {
-            width: 62px;
-            text: root.label;
-            color: #a8987a;
-            font-size: 11px;
-            vertical-alignment: center;
+        padding-left: 8px;
+        padding-right: 6px;
+        spacing: 5px;
+        alignment: start;
+        cross-axis-alignment: center;
+
+        if capture-scope.has-focus : KeyCap {
+            label: root.press-label;
         }
-        Text {
-            horizontal-stretch: 1;
-            text: root.value;
-            color: root.value-color;
-            font-size: 11px;
-            vertical-alignment: center;
-            overflow: elide;
+        if !capture-scope.has-focus && root.value == "" : KeyCap {
+            label: root.not-set-label;
         }
+        for seg[i] in root.parts : HorizontalLayout {
+            horizontal-stretch: 0;
+            spacing: 5px;
+            alignment: center;
+            if seg != "" && i > 0 : Text {
+                horizontal-stretch: 0;
+                text: "+";
+                color: MuiColors.text-secondary;
+                font-size: 12px;
+                vertical-alignment: center;
+            }
+            if seg != "" : KeyCap {
+                label: MuiColors.keycap-label(seg);
+            }
+        }
+        Rectangle { horizontal-stretch: 1; width: 4px; }
+        if !capture-scope.has-focus && root.value != "" : Rectangle {
+            horizontal-stretch: 0;
+            width: 20px;
+            height: 20px;
+            border-radius: 10px;
+            background: clear-touch.has-hover ? MuiColors.hover : transparent;
+            SvgIcon {
+                x: 3px;
+                y: 3px;
+                width: 14px;
+                height: 14px;
+                icon-name: "close";
+                icon-color: clear-touch.has-hover ? MuiColors.text-primary : MuiColors.text-secondary;
+            }
+            clear-touch := TouchArea {
+                mouse-cursor: pointer;
+                clicked => {
+                    root.cleared(root.action);
+                    capture-scope.clear-focus();
+                }
+            }
+        }
+    }
+
+    capture-scope := FocusScope {
+        x: 0;
+        y: 0;
+        width: parent.width;
+        height: parent.height;
+        key-pressed(event) => {
+            if (event.text == Key.Escape) {
+                self.clear-focus();
+                return accept;
+            }
+            if (root.captured(
+                root.action,
+                event.text,
+                event.modifiers.control,
+                event.modifiers.shift,
+                event.modifiers.alt,
+                event.modifiers.meta
+            )) {
+                self.clear-focus();
+            }
+            return accept;
+        }
+    }
+}
+
+component DetailMetaRow inherits Rectangle {
+    in property <string> label: "";
+    in property <string> value: "";
+    in property <color> value-color: MuiColors.text-primary;
+    in property <bool> wrap-value: false;
+
+    horizontal-stretch: 1;
+    height: max(21px, meta-value.preferred-height + 4px);
+    label := Text {
+        x: 0;
+        y: 2px;
+        width: 88px;
+        height: 20px;
+        text: root.label;
+        color: MuiColors.text-muted;
+        font-size: 11px;
+        vertical-alignment: center;
+    }
+    meta-value := Text {
+        x: 94px;
+        width: parent.width - 94px;
+        y: 2px;
+        text: root.value;
+        color: root.value-color;
+        font-size: 11px;
+        wrap: root.wrap-value ? TextWrap.word-wrap : TextWrap.no-wrap;
+        overflow: elide;
     }
 }
 
@@ -423,6 +798,120 @@ component ResizeStrip inherits TouchArea {
         }
     }
 }
+
+component MuiList inherits Rectangle {
+    in property <int> count: 0;
+    in property <length> row-height: 28px;
+    property <length> viewport-y: 0px;
+    property <length> total-height: root.count * root.row-height;
+    property <length> max-scroll: max(0px, root.total-height - root.height);
+    clip: true;
+
+    TouchArea {
+        y: -root.viewport-y;
+        width: parent.width - (root.max-scroll > 4px ? 6px : 0px);
+        height: max(root.height, root.total-height);
+        scroll-event(event) => {
+            root.viewport-y = clamp(root.viewport-y - event.delta-y * 0.6, 0px, root.max-scroll);
+            return accept;
+        }
+        VerticalLayout {
+            width: parent.width;
+            spacing: 0px;
+            alignment: start;
+            @children
+        }
+    }
+
+    if root.max-scroll > 4px : Rectangle {
+        x: parent.width - 5px;
+        y: 0;
+        width: 5px;
+        height: parent.height;
+        background: transparent;
+        Rectangle {
+            width: 3px;
+            x: 1px;
+            y: (root.height - self.height) * (root.viewport-y / root.max-scroll);
+            height: max(24px, root.height * (root.height / max(1px, root.total-height)));
+            border-radius: 1.5px;
+            background: sb-touch.has-hover || sb-touch.pressed ? rgba(201, 169, 110, 0.36) : rgba(201, 169, 110, 0.2);
+        }
+        sb-touch := TouchArea {
+            pointer-event(event) => {
+                if (event.kind == PointerEventKind.down) {
+                    let ratio = clamp((self.mouse-y - 12px) / max(1px, parent.height - 24px), 0.0, 1.0);
+                    root.viewport-y = root.max-scroll * ratio;
+                }
+            }
+            moved => {
+                if (self.pressed) {
+                    let ratio = clamp((self.mouse-y - 12px) / max(1px, parent.height - 24px), 0.0, 1.0);
+                    root.viewport-y = root.max-scroll * ratio;
+                }
+            }
+        }
+    }
+
+    changed count => { root.viewport-y = clamp(root.viewport-y, 0px, root.max-scroll); }
+    changed height => { root.viewport-y = clamp(root.viewport-y, 0px, root.max-scroll); }
+}
+
+component MuiScroll inherits Rectangle {
+    in property <length> content-height: 400px;
+    property <length> viewport-y: 0px;
+    property <length> max-scroll: max(0px, root.content-height - root.height);
+    clip: true;
+
+    TouchArea {
+        y: -root.viewport-y;
+        width: parent.width - (root.max-scroll > 4px ? 6px : 0px);
+        height: root.content-height;
+        scroll-event(event) => {
+            root.viewport-y = clamp(root.viewport-y - event.delta-y * 0.6, 0px, root.max-scroll);
+            return accept;
+        }
+        Rectangle {
+            width: parent.width;
+            height: root.content-height;
+            background: transparent;
+            @children
+        }
+    }
+
+    if root.max-scroll > 4px : Rectangle {
+        x: parent.width - 5px;
+        y: 0;
+        width: 5px;
+        height: parent.height;
+        background: transparent;
+        Rectangle {
+            width: 3px;
+            x: 1px;
+            y: (root.height - self.height) * (root.viewport-y / root.max-scroll);
+            height: max(24px, root.height * (root.height / max(1px, root.content-height)));
+            border-radius: 1.5px;
+            background: sb-touch.has-hover || sb-touch.pressed ? rgba(201, 169, 110, 0.36) : rgba(201, 169, 110, 0.2);
+        }
+        sb-touch := TouchArea {
+            pointer-event(event) => {
+                if (event.kind == PointerEventKind.down) {
+                    let ratio = clamp((self.mouse-y - 12px) / max(1px, parent.height - 24px), 0.0, 1.0);
+                    root.viewport-y = root.max-scroll * ratio;
+                }
+            }
+            moved => {
+                if (self.pressed) {
+                    let ratio = clamp((self.mouse-y - 12px) / max(1px, parent.height - 24px), 0.0, 1.0);
+                    root.viewport-y = root.max-scroll * ratio;
+                }
+            }
+        }
+    }
+
+    changed content-height => { root.viewport-y = clamp(root.viewport-y, 0px, root.max-scroll); }
+}
+
 export component AppWindow inherits Window {
     title: root.text.app-title;
     always-on-top: root.settings-always-on-top;
@@ -432,7 +921,7 @@ export component AppWindow inherits Window {
     min-height: 360px;
     no-frame: true;
     resize-border-width: 0px;
-    background: #0a0a0a;
+    background: MuiColors.canvas;
     default-font-family: "Microsoft YaHei";
     default-font-size: 13px;
     default-font-weight: 400;
@@ -441,9 +930,11 @@ export component AppWindow inherits Window {
     in-out property <int> current-page: 0;
     in-out property <float> slider-value: 0;
     in-out property <string> search-text: "";
-    in property <string> speed-text: "1.00×";
+    in-out property <float> left-ratio: 0.60;
+    in property <string> speed-text: "1.00";
+    in property <float> speed-value: 1.0;
     in property <string> speed-status: "";
-    in property <color> speed-color: #c9a96e;
+    in property <color> speed-color: MuiColors.primary;
     in property <string> error-message: "";
     in property <string> app-version: "";
     out property <bool> window-maximized: root.maximized;
@@ -451,10 +942,13 @@ export component AppWindow inherits Window {
     in property <string> os-version: root.text.system-detecting;
     in property <string> cpu-text: "--";
     in property <string> ram-text: "--";
-    in property <string> gpu-text: "GPU --";
+    in property <float> cpu-pct: 0;
+    in property <float> ram-pct: 0;
+    in property <float> gpu-pct: 0;
+    in property <string> gpu-name: "";
+    in property <string> gpu-mem-text: "";
 
     in property <bool> asura-active: false;
-    in property <bool> only-32-bit: false;
     in property <string> process-count-text: "0 / 0";
     in property <bool> loading-processes: true;
     in property <[ProcessRow]> processes;
@@ -468,9 +962,10 @@ export component AppWindow inherits Window {
     in property <string> detail-memory: "—";
     in property <string> detail-path: "—";
     in property <string> detail-admin-text: "";
-    in property <color> detail-admin-color: #a8987a;
+    in property <bool> detail-is-admin: false;
+    in property <color> detail-admin-color: MuiColors.text-secondary;
     in property <string> detail-state-text: "";
-    in property <color> detail-state-color: #a8987a;
+    in property <color> detail-state-color: MuiColors.text-secondary;
     in property <string> detail-injected-text: "";
     in property <string> detail-error: "";
     in property <string> modules-count-text: "";
@@ -485,13 +980,26 @@ export component AppWindow inherits Window {
     in property <string> gear3-shortcut: "";
     in property <string> gear4-shortcut: "";
     in property <string> gear5-shortcut: "";
+    in property <[string]> increase-shortcut-parts: [];
+    in property <[string]> decrease-shortcut-parts: [];
+    in property <[string]> reset-shortcut-parts: [];
+    in property <[string]> gear1-shortcut-parts: [];
+    in property <[string]> gear2-shortcut-parts: [];
+    in property <[string]> gear3-shortcut-parts: [];
+    in property <[string]> gear4-shortcut-parts: [];
+    in property <[string]> gear5-shortcut-parts: [];
     in property <string> increase-step-text: "0.5";
     in property <string> decrease-step-text: "0.5";
-    in property <string> gear1-speed-text: "1.0×";
-    in property <string> gear2-speed-text: "2.0×";
-    in property <string> gear3-speed-text: "5.0×";
-    in property <string> gear4-speed-text: "10×";
-    in property <string> gear5-speed-text: "100×";
+    in property <string> gear1-speed-text: "1.0";
+    in property <string> gear2-speed-text: "2.0";
+    in property <string> gear3-speed-text: "5.0";
+    in property <string> gear4-speed-text: "10";
+    in property <string> gear5-speed-text: "100";
+    in property <string> gear1-mult: "1.0×";
+    in property <string> gear2-mult: "2.0×";
+    in property <string> gear3-mult: "5.0×";
+    in property <string> gear4-mult: "10×";
+    in property <string> gear5-mult: "100×";
     in property <bool> settings-auto-start: false;
     in property <bool> settings-always-on-top: false;
     in-out property <int> language-index: 0;
@@ -505,7 +1013,6 @@ export component AppWindow inherits Window {
     callback preset-requested(int);
     callback search-edited(string);
     callback asura-toggled();
-    callback only-32-bit-toggled();
     callback process-selected(int);
     callback target-toggle-requested(int);
     callback target-retry-requested(int);
@@ -523,93 +1030,97 @@ export component AppWindow inherits Window {
     callback language-selected(int);
     callback resize-border-requested(string);
 
+    pure function is-gear-active(index: int) -> bool {
+        let target = index == 0 ? gear1-value : (index == 1 ? gear2-value : (index == 2 ? gear3-value : (index == 3 ? gear4-value : gear5-value)));
+        return abs(root.speed-value - target) < 0.001;
+    }
+    in property <float> gear1-value: 1.0;
+    in property <float> gear2-value: 2.0;
+    in property <float> gear3-value: 5.0;
+    in property <float> gear4-value: 10.0;
+    in property <float> gear5-value: 100.0;
+    property <color> gear-active-tint: root.speed-color.with-alpha(0.14);
+
     VerticalLayout {
         spacing: 0px;
 
         Rectangle {
             height: 48px;
-            background: #181412;
+            background: MuiColors.paper;
 
             WindowMoveArea {
+                x: 0;
+                y: 0;
+                width: parent.width - 138px;
+                height: parent.height;
+
                 HorizontalLayout {
                     padding-left: 14px;
-                    padding-right: 0px;
+                    padding-right: 8px;
                     spacing: 8px;
+                    cross-axis-alignment: center;
 
-                    Text {
-                        text: "◆";
-                        color: #c9a96e;
-                        font-size: 14px;
-                        vertical-alignment: center;
+                    SvgIcon {
+                        width: 20px;
+                        height: 20px;
+                        icon-name: "developer-board";
+                        icon-color: MuiColors.primary;
                     }
                     Text {
-                        text: "DzsSpeedy";
-                        color: #e6dcc8;
-                        font-size: 13px;
-                        font-weight: 600;
-                        vertical-alignment: center;
-                    }
-                    Text {
-                        horizontal-stretch: 1;
                         text: root.os-version;
-                        color: #a8987a;
-                        font-size: 11px;
-                        vertical-alignment: center;
+                        color: MuiColors.text-secondary;
+                        font-size: 12px;
+                        font-weight: 500;
+                        max-width: 220px;
                         overflow: elide;
+                        vertical-alignment: center;
                     }
-                    Rectangle {
-                        width: 56px;
-                        height: 22px;
-                        border-radius: 11px;
-                        background: #221d19;
-                        Text {
-                            text: root.text.titlebar-cpu + " " + root.cpu-text;
-                            color: #d0b17a;
-                            font-size: 10px;
-                            horizontal-alignment: center;
-                            vertical-alignment: center;
+                    Rectangle { horizontal-stretch: 1; }
+                    if root.width >= 720px : HorizontalLayout {
+                        spacing: 14px;
+                        cross-axis-alignment: center;
+                        StatRing {
+                            pct: root.cpu-pct;
+                            ring-color: root.cpu-pct > 80 ? MuiColors.error : (root.cpu-pct > 60 ? MuiColors.warning : MuiColors.primary);
+                            value-label: root.cpu-text;
+                            caption-label: root.text.titlebar-cpu;
+                        }
+                        StatRing {
+                            pct: root.ram-pct;
+                            ring-color: root.ram-pct > 80 ? MuiColors.error : (root.ram-pct > 60 ? MuiColors.warning : MuiColors.primary);
+                            value-label: root.ram-text;
+                            caption-label: root.text.titlebar-ram;
+                        }
+                        if root.gpu-name != "" : StatRing {
+                            pct: root.gpu-pct;
+                            ring-color: root.gpu-pct > 80 ? MuiColors.error : (root.gpu-pct > 60 ? MuiColors.warning : MuiColors.secondary);
+                            value-label: root.gpu-name;
+                            caption-label: root.gpu-mem-text;
+                            caption-max-width: 84px;
                         }
                     }
-                    Rectangle {
-                        width: 56px;
-                        height: 22px;
-                        border-radius: 11px;
-                        background: #221d19;
-                        Text {
-                            text: root.text.titlebar-ram + " " + root.ram-text;
-                            color: #d0b17a;
-                            font-size: 10px;
-                            horizontal-alignment: center;
-                            vertical-alignment: center;
-                        }
-                    }
-                    Rectangle {
-                        width: 86px;
-                        height: 22px;
-                        border-radius: 11px;
-                        background: #221d19;
-                        Text {
-                            text: root.gpu-text;
-                            color: #d0b17a;
-                            font-size: 10px;
-                            horizontal-alignment: center;
-                            vertical-alignment: center;
-                            overflow: elide;
-                        }
-                    }
-                    WindowButton {
-                        glyph: "—";
-                        clicked => { root.minimize-requested(); }
-                    }
-                    WindowButton {
-                        glyph: "□";
-                        clicked => { root.maximize-requested(); }
-                    }
-                    WindowButton {
-                        glyph: "×";
-                        danger: true;
-                        clicked => { root.close-window-requested(); }
-                    }
+                }
+            }
+
+            HorizontalLayout {
+                x: parent.width - self.width;
+                y: 0;
+                width: 138px;
+                height: parent.height;
+                spacing: 0px;
+
+                WindowButton {
+                    icon-name: "remove";
+                    clicked => { root.minimize-requested(); }
+                }
+                WindowButton {
+                    icon-name: "maximize";
+                    clicked => { root.maximize-requested(); }
+                }
+                WindowButton {
+                    icon-name: "close";
+                    danger: true;
+                    clicked => { root.close-window-requested(); }
                 }
             }
 
@@ -617,7 +1128,7 @@ export component AppWindow inherits Window {
                 y: parent.height - 1px;
                 width: 100%;
                 height: 1px;
-                background: rgba(201, 169, 110, 0.18);
+                background: MuiColors.divider;
             }
         }
 
@@ -625,47 +1136,55 @@ export component AppWindow inherits Window {
             spacing: 0px;
 
             Rectangle {
-                width: 88px;
-                background: #181412;
+                width: 72px;
+                background: MuiColors.paper;
 
                 VerticalLayout {
-                    padding-left: 8px;
-                    padding-right: 8px;
-                    padding-top: 10px;
-                    padding-bottom: 10px;
-                    spacing: 6px;
+                    padding: 0px;
+                    spacing: 0px;
 
-                    NavButton {
-                        glyph: "»";
+                    NavTab {
+                        icon-name: "speed";
                         label: root.text.tab-speed;
                         active: root.current-page == 0;
                         clicked => { root.page-changed(0); }
                     }
-                    NavButton {
-                        glyph: "⚙";
+                    NavTab {
+                        icon-name: "settings";
                         label: root.text.tab-settings;
                         active: root.current-page == 1;
                         clicked => { root.page-changed(1); }
                     }
-                    NavButton {
-                        glyph: "i";
+                    NavTab {
+                        icon-name: "info";
                         label: root.text.tab-about;
                         active: root.current-page == 2;
                         clicked => { root.page-changed(2); }
                     }
-                    Rectangle {
-                        vertical-stretch: 1;
-                    }
-                    Rectangle {
-                        height: 22px;
-                        border-radius: 11px;
-                        background: #221d19;
-                        Text {
-                            text: root.text.app-direct32;
-                            color: #a8987a;
-                            font-size: 10px;
-                            horizontal-alignment: center;
-                            vertical-alignment: center;
+                    Rectangle { vertical-stretch: 1; }
+
+                    HorizontalLayout {
+                        height: 34px;
+                        alignment: center;
+                        cross-axis-alignment: center;
+                        padding-bottom: 8px;
+                        Rectangle {
+                            width: 44px;
+                            height: 20px;
+                            border-radius: 10px;
+                            border-width: 1px;
+                            border-color: rgba(201, 169, 110, 0.22);
+                            background: rgba(201, 169, 110, 0.06);
+                            Text {
+                                width: 100%;
+                                height: parent.height;
+                                text: "x86";
+                                color: MuiColors.text-secondary;
+                                font-size: 10px;
+                                font-weight: 600;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
                         }
                     }
                 }
@@ -674,608 +1193,937 @@ export component AppWindow inherits Window {
                     x: parent.width - 1px;
                     width: 1px;
                     height: 100%;
-                    background: rgba(201, 169, 110, 0.18);
+                    background: MuiColors.divider;
                 }
             }
 
             Rectangle {
                 horizontal-stretch: 1;
-                background: #0a0a0a;
+                background: MuiColors.canvas;
                 clip: true;
 
+                // ── Speed Tab ──
                 if root.current-page == 0 : Rectangle {
                     x: 0;
                     y: 0;
                     width: 100%;
                     height: 100%;
-                    background: #0a0a0a;
+                    background: MuiColors.canvas;
 
-                    VerticalLayout {
-                        padding: 12px;
-                        spacing: 10px;
+                    Rectangle {
+                        width: 100%;
+                        height: 100%;
 
+                        // SpeedPanel Paper Card
                         Rectangle {
-                            horizontal-stretch: 1;
-                            height: 146px;
-                            border-radius: 7px;
-                            border-width: 1px;
-                            border-color: #30271f;
-                            background: #181412;
+                            height: 204px;
+                            x: 0;
+                            y: 0;
 
-                            VerticalLayout {
-                                padding-left: 14px;
-                                padding-right: 14px;
-                                padding-top: 10px;
-                                padding-bottom: 10px;
-                                spacing: 6px;
+                            Rectangle {
+                                x: 12px;
+                                y: 12px;
+                                width: parent.width - 24px;
+                                height: parent.height - 12px;
+                                border-radius: 4px;
+                                border-width: 1px;
+                                border-color: MuiColors.divider;
+                                background: MuiColors.paper;
+                                clip: true;
 
+                                // Header
                                 HorizontalLayout {
+                                    x: 16px;
+                                    y: 10px;
+                                    width: parent.width - 32px;
+                                    height: 26px;
                                     spacing: 8px;
+                                    cross-axis-alignment: center;
 
+                                    SvgIcon {
+                                        width: 18px;
+                                        height: 18px;
+                                        icon-name: "speed";
+                                        icon-color: MuiColors.crimson;
+                                    }
+                                    Text {
+                                        text: root.text.speed-title.to-uppercase();
+                                        color: MuiColors.text-primary;
+                                        font-size: 12px;
+                                        font-weight: 700;
+                                        vertical-alignment: center;
+                                    }
+                                    Rectangle { horizontal-stretch: 1; }
+                                    StatusPill {
+                                        label: root.speed-status;
+                                        pill-color: root.speed-color;
+                                        outlined: false;
+                                    }
+                                }
+
+                                // Hero readout
+                                HorizontalLayout {
+                                    x: 0;
+                                    y: 37px;
+                                    width: parent.width;
+                                    height: 50px;
+                                    alignment: center;
+                                    cross-axis-alignment: center;
+                                    spacing: 3px;
                                     Text {
                                         text: root.speed-text;
                                         color: root.speed-color;
                                         font-family: "Consolas";
-                                        font-size: 31px;
-                                        font-weight: 700;
+                                        font-size: 44px;
+                                        font-weight: 800;
                                         vertical-alignment: center;
                                     }
-                                    Rectangle {
-                                        width: 48px;
-                                        height: 22px;
-                                        border-radius: 11px;
-                                        background: #201b17;
-                                        Text {
-                                            text: root.speed-status;
-                                            color: root.speed-color;
-                                            font-size: 10px;
-                                            font-weight: 600;
-                                            horizontal-alignment: center;
-                                            vertical-alignment: center;
-                                        }
+                                    Text {
+                                        text: "×";
+                                        color: MuiColors.text-secondary;
+                                        font-size: 24px;
+                                        font-weight: 600;
+                                        vertical-alignment: center;
                                     }
-                                    Rectangle {
-                                        horizontal-stretch: 1;
-                                    }
-                                    GoldButton {
-                                        label: root.text.speed-step-down;
+                                }
+
+                                // Slider row
+                                HorizontalLayout {
+                                    x: 16px;
+                                    y: 90px;
+                                    width: parent.width - 32px;
+                                    height: 30px;
+                                    spacing: 8px;
+                                    cross-axis-alignment: center;
+                                    IconStepButton {
+                                        icon-name: "remove";
+                                        enabled: root.slider-value > -999;
                                         clicked => { root.speed-step-requested(-1); }
                                     }
-                                    GoldButton {
-                                        label: root.text.speed-step-up;
+                                    SpeedSlider {
+                                        horizontal-stretch: 1;
+                                        value <=> root.slider-value;
+                                        accent: root.speed-color;
+                                        changed(val) => { root.speed-slider-changed(val); }
+                                    }
+                                    IconStepButton {
+                                        icon-name: "add";
+                                        enabled: root.slider-value < 999;
                                         clicked => { root.speed-step-requested(1); }
                                     }
-                                    GoldButton {
-                                        label: root.text.speed-reset-button;
+                                }
+
+                                // Reset link
+                                Rectangle {
+                                    x: (parent.width - 110px) / 2;
+                                    y: 122px;
+                                    width: 110px;
+                                    height: 26px;
+                                    background: transparent;
+                                    Text {
+                                        x: 0;
+                                        width: parent.width;
+                                        y: 0;
+                                        height: 10px;
+                                        text: "▲";
+                                        font-size: 8px;
+                                        color: reset-touch.has-hover ? MuiColors.primary : MuiColors.text-muted;
+                                        horizontal-alignment: center;
+                                    }
+                                    Text {
+                                        x: 0;
+                                        width: parent.width;
+                                        y: 11px;
+                                        height: 15px;
+                                        text: root.text.speed-reset-label + " 1.0x";
+                                        font-size: 11px;
+                                        color: reset-touch.has-hover ? MuiColors.primary : MuiColors.text-muted;
+                                        horizontal-alignment: center;
+                                    }
+                                    reset-touch := TouchArea {
+                                        mouse-cursor: pointer;
                                         clicked => { root.speed-reset-requested(); }
                                     }
                                 }
 
-                                SpeedSlider {
-                                    value <=> root.slider-value;
-                                    changed(value) => { root.speed-slider-changed(value); }
+                                // Full-bleed gear bar
+                                Rectangle {
+                                    x: 0;
+                                    y: 150px;
+                                    width: parent.width;
+                                    height: 1px;
+                                    background: MuiColors.divider;
                                 }
-
                                 HorizontalLayout {
-                                    spacing: 6px;
-                                    Text {
-                                        text: root.text.speed-gears;
-                                        color: #a8987a;
-                                        font-size: 11px;
-                                        vertical-alignment: center;
-                                    }
-                                    GoldButton {
-                                        label: root.text.gear1-label;
-                                        compact: true;
-                                        clicked => { root.preset-requested(0); }
-                                    }
-                                    GoldButton {
-                                        label: root.text.gear2-label;
-                                        compact: true;
-                                        clicked => { root.preset-requested(1); }
-                                    }
-                                    GoldButton {
-                                        label: root.text.gear3-label;
-                                        compact: true;
-                                        clicked => { root.preset-requested(2); }
-                                    }
-                                    GoldButton {
-                                        label: root.text.gear4-label;
-                                        compact: true;
-                                        clicked => { root.preset-requested(3); }
-                                    }
-                                    GoldButton {
-                                        label: root.text.gear5-label;
-                                        compact: true;
-                                        clicked => { root.preset-requested(4); }
-                                    }
-                                    Rectangle {
+                                    x: 0;
+                                    y: 151px;
+                                    width: parent.width;
+                                    height: 40px;
+                                    spacing: 0px;
+
+                                    for gear[i] in [root.gear1-mult, root.gear2-mult, root.gear3-mult, root.gear4-mult, root.gear5-mult] : Rectangle {
                                         horizontal-stretch: 1;
-                                    }
-                                    Text {
-                                        text: "0.001× — 1000×";
-                                        color: #786c5c;
-                                        font-size: 10px;
-                                        vertical-alignment: center;
+                                        background: gear-touch.has-hover ? MuiColors.hover : (root.is-gear-active(i) ? root.gear-active-tint : transparent);
+
+                                        VerticalLayout {
+                                            alignment: center;
+                                            spacing: 0px;
+                                            Text {
+                                                text: gear;
+                                                color: root.is-gear-active(i) ? root.speed-color : MuiColors.text-secondary;
+                                                font-size: 12px;
+                                                font-weight: 700;
+                                                horizontal-alignment: center;
+                                            }
+                                            Text {
+                                                text: "G" + (i + 1);
+                                                color: MuiColors.text-muted;
+                                                font-size: 9px;
+                                                horizontal-alignment: center;
+                                            }
+                                        }
+                                        if i < 4 : Rectangle {
+                                            x: parent.width - 1px;
+                                            width: 1px;
+                                            height: 100%;
+                                            background: MuiColors.divider;
+                                        }
+                                        gear-touch := TouchArea {
+                                            mouse-cursor: pointer;
+                                            clicked => { root.preset-requested(i); }
+                                        }
                                     }
                                 }
                             }
                         }
 
+                        // Error banner if any
                         if root.error-message != "" : Rectangle {
-                            horizontal-stretch: 1;
-                            height: 28px;
+                            x: 12px;
+                            y: 205px;
+                            width: parent.width - 24px;
+                            height: 26px;
                             border-radius: 4px;
                             border-width: 1px;
-                            border-color: #8b1a1a;
-                            background: #2a1212;
+                            border-color: rgba(244, 67, 54, 0.45);
+                            background: rgba(139, 26, 26, 0.18);
                             Text {
                                 x: 10px;
                                 width: parent.width - 20px;
                                 height: parent.height;
                                 text: root.error-message;
-                                color: #edb5aa;
+                                color: #f2a79d;
                                 font-size: 11px;
                                 vertical-alignment: center;
                                 overflow: elide;
                             }
                         }
 
-                        Rectangle {
-                            horizontal-stretch: 1;
-                            vertical-stretch: 1;
+                        // Split pane
+                        split-container := Rectangle {
+                            x: 0;
+                            y: root.error-message != "" ? 239px : 204px;
+                            width: parent.width;
+                            height: parent.height - self.y;
                             background: transparent;
                             clip: true;
 
+                            property <float> ratio: clamp(root.left-ratio, 0.35, 0.75);
+                            property <length> inner-w: parent.width - 24px;
+                            property <length> left-w: (inner-w - 8px) * self.ratio;
+
+                            // ProcessTable Paper
                             Rectangle {
-                                x: 0;
+                                x: 12px;
                                 y: 0;
-                                width: parent.width * 0.62;
-                                height: parent.height;
-                                background: #0e0c0a;
-                                border-radius: 6px;
+                                width: parent.left-w;
+                                height: parent.height - 12px;
+                                border-radius: 4px;
+                                border-width: 1px;
+                                border-color: MuiColors.divider;
+                                background: MuiColors.paper;
                                 clip: true;
 
-                                VerticalLayout {
-                                    padding: 9px;
-                                    spacing: 6px;
+                                // Header
+                                HorizontalLayout {
+                                    x: 14px;
+                                    y: 9px;
+                                    width: parent.width - 28px;
+                                    height: 24px;
+                                    spacing: 8px;
+                                    cross-axis-alignment: center;
 
-                                    HorizontalLayout {
-                                        height: 26px;
-                                        Text {
-                                            text: root.text.process-title;
-                                            color: #e6dcc8;
-                                            font-size: 13px;
-                                            font-weight: 600;
-                                            vertical-alignment: center;
-                                        }
-                                        Rectangle {
-                                            horizontal-stretch: 1;
-                                        }
-                                        Text {
-                                            text: root.process-count-text;
-                                            color: #a8987a;
-                                            font-size: 11px;
-                                            vertical-alignment: center;
-                                        }
+                                    SvgIcon {
+                                        width: 16px;
+                                        height: 16px;
+                                        icon-name: "memory";
+                                        icon-color: MuiColors.crimson;
                                     }
+                                    Text {
+                                        text: root.text.process-title;
+                                        color: MuiColors.text-primary;
+                                        font-size: 12px;
+                                        font-weight: 700;
+                                        vertical-alignment: center;
+                                    }
+                                    Text {
+                                        text: root.process-count-text;
+                                        color: MuiColors.text-secondary;
+                                        font-size: 11px;
+                                        font-weight: 600;
+                                        vertical-alignment: center;
+                                    }
+                                    Rectangle { horizontal-stretch: 1; }
+                                }
+
+                                // Single-row toolbar
+                                HorizontalLayout {
+                                    x: 12px;
+                                    y: 38px;
+                                    width: parent.width - 24px;
+                                    height: 30px;
+                                    spacing: 6px;
+                                    cross-axis-alignment: center;
 
                                     SearchInput {
+                                        horizontal-stretch: 1;
+                                        min-width: 60px;
                                         text <=> root.search-text;
                                         placeholder: root.text.process-search;
                                         edited(text) => { root.search-edited(text); }
                                     }
-
-                                    HorizontalLayout {
-                                        height: 24px;
-                                        spacing: 6px;
-                                        GoldButton {
-                                            label: root.text.process-asura;
-                                            compact: true;
-                                            active: root.asura-active;
-                                            clicked => { root.asura-toggled(); }
-                                        }
-                                        GoldButton {
-                                            label: root.text.process-only32;
-                                            compact: true;
-                                            active: root.only-32-bit;
-                                            clicked => { root.only-32-bit-toggled(); }
-                                        }
-                                        Rectangle {
-                                            horizontal-stretch: 1;
-                                        }
+                                    FilterChip {
+                                        label: root.text.process-asura;
+                                        active: root.asura-active;
+                                        clicked => { root.asura-toggled(); }
                                     }
+                                }
 
-                                    HorizontalLayout {
-                                        height: 22px;
-                                        padding-left: 8px;
-                                        padding-right: 6px;
-                                        spacing: 6px;
-                                        Text {
-                                            width: 44px;
-                                            text: root.text.process-col-pid;
-                                            color: #786c5c;
-                                            font-size: 10px;
-                                        }
-                                        Text {
-                                            horizontal-stretch: 1;
-                                            text: root.text.process-col-name;
-                                            color: #786c5c;
-                                            font-size: 10px;
-                                        }
-                                        Text {
-                                            width: 34px;
-                                            text: root.text.process-col-arch;
-                                            color: #786c5c;
-                                            font-size: 10px;
-                                            horizontal-alignment: center;
-                                        }
-                                        Text {
-                                            width: 104px;
-                                            text: root.text.process-col-enable;
-                                            color: #786c5c;
-                                            font-size: 10px;
-                                            horizontal-alignment: center;
-                                        }
+                                Rectangle {
+                                    x: 0;
+                                    y: 74px;
+                                    width: parent.width;
+                                    height: 1px;
+                                    background: MuiColors.divider;
+                                }
+
+                                // Table header
+                                HorizontalLayout {
+                                    x: 12px;
+                                    y: 76px;
+                                    width: parent.width - 24px;
+                                    height: 24px;
+                                    padding-left: 8px;
+                                    padding-right: 8px;
+                                    spacing: 6px;
+                                    cross-axis-alignment: center;
+                                    Text {
+                                        width: 62px;
+                                        text: root.text.process-col-pid;
+                                        color: MuiColors.text-secondary;
+                                        font-size: 11px;
+                                        font-weight: 600;
                                     }
+                                    Text {
+                                        horizontal-stretch: 1;
+                                        text: root.text.process-col-name;
+                                        color: MuiColors.text-secondary;
+                                        font-size: 11px;
+                                        font-weight: 600;
+                                    }
+                                    Text {
+                                        width: 54px;
+                                        text: root.text.process-col-enable;
+                                        color: MuiColors.text-secondary;
+                                        font-size: 11px;
+                                        font-weight: 600;
+                                        horizontal-alignment: center;
+                                    }
+                                }
+                                Rectangle {
+                                    x: 0;
+                                    y: 100px;
+                                    width: parent.width;
+                                    height: 1px;
+                                    background: MuiColors.divider;
+                                }
 
-                                    ListView {
-                                        vertical-stretch: 1;
+                                MuiList {
+                                    x: 0;
+                                    y: 101px;
+                                    width: parent.width;
+                                    height: parent.height - 101px;
+                                    count: root.processes.length;
+                                    row-height: 42px;
 
-                                        for row in root.processes : Rectangle {
-                                            height: 46px;
-                                            background: row.pid == root.selected-pid ? #272019 : #100e0c;
+                                    for row in root.processes : Rectangle {
+                                        height: 42px;
+                                        width: 100%;
+                                        background: row.pid == root.selected-pid
+                                            ? (row-touch.has-hover ? MuiColors.selected-hover : MuiColors.selected)
+                                            : (row.state == "enabled" ? rgba(201, 169, 110, 0.06) : (row-touch.has-hover ? MuiColors.hover : transparent));
 
-                                            TouchArea {
-                                                clicked => { root.process-selected(row.pid); }
+                                        row-touch := TouchArea {
+                                            mouse-cursor: pointer;
+                                            clicked => { root.process-selected(row.pid); }
+                                        }
+
+                                        HorizontalLayout {
+                                            x: 12px;
+                                            width: parent.width - 24px;
+                                            height: parent.height;
+                                            padding-left: 8px;
+                                            padding-right: 8px;
+                                            spacing: 6px;
+                                            cross-axis-alignment: center;
+
+                                            Text {
+                                                width: 62px;
+                                                text: row.pid;
+                                                color: MuiColors.text-secondary;
+                                                font-family: "Consolas";
+                                                font-size: 11px;
+                                                vertical-alignment: center;
                                             }
-
-                                            HorizontalLayout {
-                                                padding-left: 8px;
-                                                padding-right: 6px;
-                                                spacing: 6px;
-
+                                            Rectangle {
+                                                width: 22px;
+                                                height: 22px;
+                                                background: transparent;
+                                                if row.icon.width > 1 : Image {
+                                                    width: 22px;
+                                                    height: 22px;
+                                                    source: row.icon;
+                                                    image-fit: contain;
+                                                }
+                                                if row.icon.width <= 1 : SvgIcon {
+                                                    x: 3px;
+                                                    y: 3px;
+                                                    width: 16px;
+                                                    height: 16px;
+                                                    icon-name: "window";
+                                                    icon-color: MuiColors.text-muted;
+                                                }
+                                            }
+                                            VerticalLayout {
+                                                horizontal-stretch: 1;
+                                                alignment: center;
+                                                spacing: 0px;
                                                 Text {
-                                                    width: 44px;
-                                                    text: row.pid;
-                                                    color: #a8987a;
-                                                    font-size: 11px;
-                                                    vertical-alignment: center;
+                                                    text: row.name;
+                                                    color: MuiColors.text-primary;
+                                                    font-size: 12px;
+                                                    font-weight: 600;
+                                                    overflow: elide;
                                                 }
-                                                Rectangle {
-                                                    width: 24px;
-                                                    height: 24px;
-                                                    border-radius: 4px;
-                                                    background: #30261d;
-                                                    Image {
-                                                        x: 1px;
-                                                        y: 1px;
-                                                        width: 22px;
-                                                        height: 22px;
-                                                        source: row.icon;
-                                                    }
+                                                if row.window-title != "" : Text {
+                                                    text: row.window-title;
+                                                    color: MuiColors.text-muted;
+                                                    font-size: 10px;
+                                                    overflow: elide;
                                                 }
-                                                VerticalLayout {
-                                                    horizontal-stretch: 1;
-                                                    spacing: 0px;
-                                                    alignment: center;
+                                            }
+                                            Rectangle {
+                                                width: 54px;
+                                                height: 36px;
+                                                background: transparent;
+
+                                                if row.arch != "x86" : Rectangle {
+                                                    x: (parent.width - 32px) / 2;
+                                                    y: (parent.height - 18px) / 2;
+                                                    width: 32px;
+                                                    height: 18px;
+                                                    border-radius: 9px;
+                                                    border-width: 1px;
+                                                    border-color: rgba(102, 93, 80, 0.5);
+                                                    background: transparent;
                                                     Text {
-                                                        text: row.name;
-                                                        color: #e6dcc8;
-                                                        font-size: 12px;
-                                                        overflow: elide;
-                                                    }
-                                                    Text {
-                                                        visible: row.window-title != "";
-                                                        text: row.window-title;
-                                                        color: #8e806c;
-                                                        font-size: 10px;
-                                                        overflow: elide;
-                                                    }
-                                                }
-                                                Rectangle {
-                                                    width: 34px;
-                                                    height: 20px;
-                                                    border-radius: 3px;
-                                                    background: row.arch == "x86" ? #2c241c : #391c1b;
-                                                    Text {
-                                                        text: row.arch;
-                                                        color: row.arch == "x86" ? #c9a96e : #d99086;
+                                                        width: 100%;
+                                                        height: parent.height;
+                                                        text: "x64";
+                                                        color: MuiColors.text-muted;
                                                         font-size: 9px;
-                                                        font-weight: 600;
                                                         horizontal-alignment: center;
                                                         vertical-alignment: center;
                                                     }
                                                 }
-                                                if row.arch == "x86" : Rectangle {
-                                                    width: 104px;
-                                                    height: 38px;
-                                                    background: transparent;
-                                                    HorizontalLayout {
-                                                        spacing: 5px;
-                                                        cross-axis-alignment: center;
-                                                        ToggleSwitch {
-                                                            checked: row.checked;
-                                                            interactive: row.can-toggle;
-                                                            toggled => { root.target-toggle-requested(row.pid); }
-                                                        }
-                                                        Rectangle {
-                                                            horizontal-stretch: 1;
-                                                            height: 24px;
-                                                            background: transparent;
-                                                            Text {
-                                                                text: row.status-text;
-                                                                color: row.status-color;
-                                                                font-size: 10px;
-                                                                vertical-alignment: center;
-                                                                horizontal-alignment: center;
-                                                                overflow: elide;
-                                                            }
-                                                            TouchArea {
-                                                                enabled: row.can-retry;
-                                                                clicked => { root.target-retry-requested(row.pid); }
-                                                            }
-                                                        }
+                                                if row.arch == "x86" && row.state == "initializing" : Rectangle {
+                                                    x: (parent.width - 20px) / 2;
+                                                    y: (parent.height - 20px) / 2;
+                                                    width: 20px;
+                                                    height: 20px;
+                                                    Path {
+                                                        width: parent.width;
+                                                        height: parent.height;
+                                                        viewbox-width: 24;
+                                                        viewbox-height: 24;
+                                                        fill: transparent;
+                                                        stroke: MuiColors.warning;
+                                                        stroke-width: 3px;
+                                                        stroke-line-cap: LineCap.round;
+                                                        commands: "M 12 3 A 9 9 0 0 1 21 12";
+                                                        transform-rotation: 0deg;
                                                     }
                                                 }
-                                                if row.arch != "x86" : Rectangle {
-                                                    width: 104px;
-                                                    height: 38px;
-                                                    background: transparent;
-                                                    HorizontalLayout {
-                                                        spacing: 5px;
-                                                        cross-axis-alignment: center;
-                                                        ToggleSwitch {
-                                                            checked: false;
-                                                            interactive: false;
-                                                        }
-                                                        Text {
-                                                            horizontal-stretch: 1;
-                                                            text: root.text.process-unsupported64;
-                                                            color: #bd786f;
-                                                            font-size: 9px;
-                                                            vertical-alignment: center;
-                                                            horizontal-alignment: center;
-                                                            overflow: elide;
-                                                        }
+                                                if row.arch == "x86" && row.state == "failed" : Rectangle {
+                                                    x: (parent.width - 22px) / 2;
+                                                    y: (parent.height - 22px) / 2;
+                                                    width: 22px;
+                                                    height: 22px;
+                                                    border-radius: 11px;
+                                                    background: err-touch.has-hover ? rgba(244, 67, 54, 0.14) : transparent;
+                                                    SvgIcon {
+                                                        x: 3px;
+                                                        y: 3px;
+                                                        width: 16px;
+                                                        height: 16px;
+                                                        icon-name: "error-outline";
+                                                        icon-color: MuiColors.error;
                                                     }
+                                                    err-touch := TouchArea {
+                                                        mouse-cursor: pointer;
+                                                        clicked => { root.target-retry-requested(row.pid); }
+                                                    }
+                                                }
+                                                if row.arch == "x86" && row.state != "initializing" && row.state != "failed" : ToggleSwitch {
+                                                    x: (parent.width - self.width) / 2;
+                                                    y: (parent.height - self.height) / 2;
+                                                    checked: row.checked;
+                                                    interactive: row.can-toggle;
+                                                    toggled => { root.target-toggle-requested(row.pid); }
                                                 }
                                             }
                                         }
+                                        Rectangle {
+                                            y: parent.height - 1px;
+                                            width: 100%;
+                                            height: 1px;
+                                            background: rgba(201, 169, 110, 0.09);
+                                        }
                                     }
-
-                                    if root.processes.length == 0 : Text {
-                                        vertical-stretch: 1;
+                                }
+                                if root.processes.length == 0 : VerticalLayout {
+                                    x: 0;
+                                    y: 101px;
+                                    width: parent.width;
+                                    height: parent.height - 101px;
+                                    alignment: center;
+                                    spacing: 8px;
+                                    SvgIcon {
+                                        width: 34px;
+                                        height: 34px;
+                                        icon-name: "search";
+                                        icon-color: MuiColors.text-muted;
+                                    }
+                                    Text {
                                         text: root.loading-processes ? root.text.process-loading : root.text.process-no-results;
-                                        color: #786c5c;
+                                        color: MuiColors.text-muted;
                                         font-size: 12px;
                                         horizontal-alignment: center;
-                                        vertical-alignment: center;
                                     }
                                 }
                             }
 
-                            Rectangle {
-                                x: parent.width * 0.62;
-                                width: 1px;
-                                height: parent.height;
-                                background: rgba(201, 169, 110, 0.18);
+                            // Draggable 8px split handle
+                            split-handle := Rectangle {
+                                x: 12px + parent.left-w;
+                                y: 0;
+                                width: 8px;
+                                height: parent.height - 12px;
+                                background: transparent;
+
+                                Rectangle {
+                                    x: 3px;
+                                    y: (parent.height - self.height) / 2;
+                                    width: 2px;
+                                    height: 36px;
+                                    border-radius: 1px;
+                                    background: split-touch.pressed || split-touch.has-hover ? MuiColors.primary : MuiColors.divider;
+                                }
+                                split-touch := TouchArea {
+                                    mouse-cursor: ew-resize;
+                                    moved => {
+                                        if (self.pressed) {
+                                            let global-x = split-handle.x + self.mouse-x;
+                                            let ratio = (global-x - 16px) / split-container.inner-w;
+                                            root.left-ratio = clamp(ratio, 0.35, 0.75);
+                                        }
+                                    }
+                                }
                             }
 
+                            // ProcessDetail Paper
                             Rectangle {
-                                x: parent.width * 0.62 + 1px;
+                                x: 12px + parent.left-w + 8px;
                                 y: 0;
-                                width: parent.width * 0.38 - 1px;
-                                height: parent.height;
-                                background: #181412;
-                                border-radius: 6px;
+                                width: parent.inner-w - parent.left-w - 8px;
+                                height: parent.height - 12px;
+                                border-radius: 4px;
+                                border-width: 1px;
+                                border-color: MuiColors.divider;
+                                background: MuiColors.paper;
                                 clip: true;
 
-                                if !root.has-selection : Text {
-                                    x: 16px;
-                                    y: 0;
-                                    width: parent.width - 32px;
+                                if !root.has-selection : VerticalLayout {
+                                    width: parent.width;
                                     height: parent.height;
-                                    text: root.text.detail-no-selection;
-                                    color: #786c5c;
-                                    font-size: 12px;
-                                    horizontal-alignment: center;
-                                    vertical-alignment: center;
-                                    wrap: word-wrap;
+                                    alignment: center;
+                                    spacing: 12px;
+                                    SvgIcon {
+                                        width: 40px;
+                                        height: 40px;
+                                        icon-name: "info-outlined";
+                                        icon-color: MuiColors.text-muted;
+                                    }
+                                    Text {
+                                        text: root.text.detail-no-selection;
+                                        color: MuiColors.text-muted;
+                                        font-size: 12px;
+                                        horizontal-alignment: center;
+                                        wrap: word-wrap;
+                                    }
                                 }
 
                                 if root.has-selection : VerticalLayout {
-                                    padding: 10px;
-                                    spacing: 5px;
+                                    width: parent.width;
+                                    height: parent.height;
+                                    spacing: 0px;
 
+                                    // Detail title bar
                                     HorizontalLayout {
-                                        height: 42px;
+                                        height: 36px;
+                                        padding-left: 14px;
+                                        padding-right: 14px;
                                         spacing: 8px;
+                                        cross-axis-alignment: center;
+                                        SvgIcon {
+                                            width: 16px;
+                                            height: 16px;
+                                            icon-name: "info-outlined";
+                                            icon-color: MuiColors.primary;
+                                        }
+                                        Text {
+                                            text: root.text.detail-title.to-uppercase();
+                                            color: MuiColors.text-secondary;
+                                            font-size: 11px;
+                                            font-weight: 600;
+                                            vertical-alignment: center;
+                                        }
+                                        Rectangle { horizontal-stretch: 1; }
+                                    }
+                                    Rectangle {
+                                        height: 1px;
+                                        background: MuiColors.divider;
+                                    }
 
-                                        Rectangle {
-                                            width: 40px;
-                                            height: 40px;
-                                            border-radius: 5px;
-                                            background: #30261d;
-                                            Image {
-                                                x: 3px;
-                                                y: 3px;
-                                                width: 34px;
-                                                height: 34px;
-                                                source: root.detail-icon;
-                                            }
-                                        }
-                                        VerticalLayout {
-                                            horizontal-stretch: 1;
-                                            alignment: center;
-                                            Text {
-                                                text: root.detail-name;
-                                                color: #e6dcc8;
-                                                font-size: 13px;
-                                                font-weight: 600;
-                                                overflow: elide;
-                                            }
-                                            Text {
-                                                text: "PID " + root.detail-pid;
-                                                color: #a8987a;
-                                                font-size: 11px;
-                                            }
-                                        }
-                                        Rectangle {
-                                            width: 38px;
-                                            height: 22px;
-                                            border-radius: 4px;
-                                            background: root.detail-arch == "x86" ? #2c241c : #391c1b;
-                                            Text {
-                                                text: root.detail-arch;
-                                                color: root.detail-arch == "x86" ? #c9a96e : #d99086;
-                                                font-size: 10px;
-                                                font-weight: 600;
-                                                horizontal-alignment: center;
-                                                vertical-alignment: center;
+                                    // Metadata block (bounded scroll region so it never overlaps modules)
+                                    Rectangle {
+                                        width: 100%;
+                                        height: min(min(parent.height * 0.54, 256px), detail-meta-col.preferred-height + 14px);
+                                        clip: true;
+                                        background: transparent;
+
+                                        MuiScroll {
+                                            width: parent.width;
+                                            height: parent.height;
+                                            content-height: detail-meta-col.preferred-height + 14px;
+
+                                            Rectangle {
+                                                width: parent.width;
+                                                height: detail-meta-col.preferred-height + 14px;
+                                                detail-meta-col := VerticalLayout {
+                                                    x: 14px;
+                                                    y: 8px;
+                                                    width: parent.width - 30px;
+                                                    spacing: 3px;
+
+                                                    HorizontalLayout {
+                                                        height: 40px;
+                                                        spacing: 10px;
+                                                        cross-axis-alignment: center;
+                                                        Rectangle {
+                                                            width: 36px;
+                                                            height: 36px;
+                                                            background: transparent;
+                                                            if root.detail-icon.width > 1 : Image {
+                                                                width: 36px;
+                                                                height: 36px;
+                                                                source: root.detail-icon;
+                                                                image-fit: contain;
+                                                            }
+                                                            if root.detail-icon.width <= 1 : SvgIcon {
+                                                                x: 5px;
+                                                                y: 5px;
+                                                                width: 26px;
+                                                                height: 26px;
+                                                                icon-name: "window";
+                                                                icon-color: MuiColors.text-muted;
+                                                            }
+                                                        }
+                                                        VerticalLayout {
+                                                            horizontal-stretch: 1;
+                                                            alignment: center;
+                                                            spacing: 2px;
+                                                            Text {
+                                                                text: root.detail-name;
+                                                                color: MuiColors.text-primary;
+                                                                font-size: 14px;
+                                                                font-weight: 700;
+                                                                overflow: elide;
+                                                            }
+                                                            Text {
+                                                                text: "PID " + root.detail-pid;
+                                                                color: MuiColors.text-secondary;
+                                                                font-size: 11px;
+                                                            }
+                                                        }
+                                                    }
+
+                                                    Rectangle {
+                                                        height: 1px;
+                                                        background: rgba(201, 169, 110, 0.1);
+                                                    }
+
+                                                    HorizontalLayout {
+                                                        height: 22px;
+                                                        spacing: 0px;
+                                                        cross-axis-alignment: center;
+                                                        Text {
+                                                            width: 88px;
+                                                            text: root.text.detail-arch-label;
+                                                            color: MuiColors.text-muted;
+                                                            font-size: 11px;
+                                                        }
+                                                        ChipTag {
+                                                            label: root.detail-arch;
+                                                            chip-bg: root.detail-arch == "x86" ? rgba(255, 167, 38, 0.22) : rgba(217, 74, 74, 0.25);
+                                                            chip-fg: root.detail-arch == "x86" ? MuiColors.warning : #ef5350;
+                                                        }
+                                                        Rectangle { horizontal-stretch: 1; }
+                                                    }
+                                                    HorizontalLayout {
+                                                        height: 22px;
+                                                        spacing: 0px;
+                                                        cross-axis-alignment: center;
+                                                        Text {
+                                                            width: 88px;
+                                                            text: root.text.detail-admin;
+                                                            color: MuiColors.text-muted;
+                                                            font-size: 11px;
+                                                        }
+                                                        if root.detail-is-admin : ChipTag {
+                                                            label: root.detail-admin-text;
+                                                            chip-bg: rgba(244, 67, 54, 0.85);
+                                                            chip-fg: #ffffff;
+                                                        }
+                                                        if !root.detail-is-admin : Text {
+                                                            text: root.detail-admin-text;
+                                                            color: MuiColors.text-secondary;
+                                                            font-size: 11px;
+                                                        }
+                                                        Rectangle { horizontal-stretch: 1; }
+                                                    }
+                                                    HorizontalLayout {
+                                                        height: 22px;
+                                                        spacing: 0px;
+                                                        cross-axis-alignment: center;
+                                                        Text {
+                                                            width: 88px;
+                                                            text: root.text.detail-speed-status;
+                                                            color: MuiColors.text-muted;
+                                                            font-size: 11px;
+                                                        }
+                                                        StatusPill {
+                                                            label: root.detail-state-text;
+                                                            pill-color: root.detail-state-color;
+                                                            outlined: root.detail-state-color == MuiColors.text-secondary;
+                                                        }
+                                                        Rectangle { horizontal-stretch: 1; }
+                                                    }
+                                                    DetailMetaRow {
+                                                        label: root.text.detail-injected;
+                                                        value: root.detail-injected-text;
+                                                    }
+                                                    DetailMetaRow {
+                                                        label: root.text.detail-memory;
+                                                        value: root.detail-memory;
+                                                    }
+                                                    DetailMetaRow {
+                                                        label: root.text.detail-exe-path;
+                                                        value: root.detail-path;
+                                                    }
+                                                    if root.detail-error != "" : DetailMetaRow {
+                                                        label: root.text.detail-last-error;
+                                                        value: root.detail-error;
+                                                        value-color: MuiColors.error;
+                                                        wrap-value: true;
+                                                    }
+                                                }
                                             }
                                         }
                                     }
 
                                     Rectangle {
                                         height: 1px;
-                                        background: rgba(201, 169, 110, 0.18);
+                                        background: MuiColors.divider;
                                     }
 
-                                    DetailLine { label: root.text.detail-memory; value: root.detail-memory; }
-                                    DetailLine { label: root.text.detail-exe-path; value: root.detail-path; }
-                                    DetailLine {
-                                        label: root.text.detail-admin;
-                                        value: root.detail-admin-text;
-                                        value-color: root.detail-admin-color;
-                                    }
-                                    DetailLine {
-                                        label: root.text.detail-speed-status;
-                                        value: root.detail-state-text;
-                                        value-color: root.detail-state-color;
-                                    }
-                                    DetailLine { label: root.text.detail-injected; value: root.detail-injected-text; }
-
-                                    if root.detail-error != "" : Text {
-                                        text: root.text.detail-last-error-prefix + root.detail-error;
-                                        color: #df8f83;
-                                        font-size: 10px;
-                                        wrap: word-wrap;
-                                        max-height: 48px;
-                                        overflow: elide;
-                                    }
-
-                                    Rectangle {
-                                        height: 1px;
-                                        background: rgba(201, 169, 110, 0.18);
-                                    }
-
-                                    Rectangle {
-                                        height: 27px;
-                                        border-radius: 4px;
-                                        background: #211b16;
-                                        HorizontalLayout {
-                                            padding-left: 8px;
-                                            padding-right: 4px;
-                                            Text {
-                                                horizontal-stretch: 1;
-                                                text: root.modules-count-text;
-                                                color: #c9a96e;
-                                                font-size: 11px;
-                                                font-weight: 600;
-                                                vertical-alignment: center;
-                                            }
-                                        }
-                                    }
-
+                                    // Modules header
                                     HorizontalLayout {
-                                        height: 20px;
-                                        padding-left: 7px;
-                                        padding-right: 7px;
-                                        spacing: 4px;
+                                        height: 30px;
+                                        padding-left: 14px;
+                                        padding-right: 14px;
+                                        spacing: 8px;
+                                        cross-axis-alignment: center;
+                                        SvgIcon {
+                                            width: 16px;
+                                            height: 16px;
+                                            icon-name: "extension";
+                                            icon-color: MuiColors.crimson;
+                                        }
+                                        Text {
+                                            text: root.text.detail-modules.to-uppercase();
+                                            color: MuiColors.text-secondary;
+                                            font-size: 11px;
+                                            font-weight: 600;
+                                        }
+                                        Text {
+                                            text: root.modules-count-text;
+                                            color: MuiColors.primary;
+                                            font-size: 11px;
+                                            font-weight: 600;
+                                        }
+                                        Rectangle { horizontal-stretch: 1; }
+                                    }
+
+                                    // Module sortable table header
+                                    HorizontalLayout {
+                                        height: 22px;
+                                        padding-left: 14px;
+                                        padding-right: 14px;
+                                        spacing: 5px;
+                                        cross-axis-alignment: center;
                                         Rectangle {
-                                            horizontal-stretch: 1.1;
-                                            height: 20px;
-                                            background: module-sort-touch.has-hover ? #211b16 : transparent;
+                                            horizontal-stretch: 2.2;
+                                            height: 22px;
+                                            background: mod-sort-touch.has-hover ? MuiColors.hover : transparent;
                                             Text {
-                                                x: 2px;
-                                                width: parent.width - 4px;
-                                                height: parent.height;
+                                                x: 4px;
+                                                width: parent.width - 8px;
                                                 text: root.module-sort-label;
-                                                color: module-sort-touch.has-hover ? #c9a96e : #786c5c;
-                                                font-size: 9px;
+                                                color: mod-sort-touch.has-hover ? MuiColors.primary : MuiColors.text-secondary;
+                                                font-size: 9.5px;
                                                 vertical-alignment: center;
                                                 overflow: elide;
                                             }
-                                            module-sort-touch := TouchArea {
+                                            mod-sort-touch := TouchArea {
                                                 mouse-cursor: pointer;
                                                 clicked => { root.module-sort-requested(); }
                                             }
                                         }
-                                        Text {
-                                            horizontal-stretch: 1.5;
-                                            text: root.text.detail-module-path;
-                                            color: #786c5c;
-                                            font-size: 9px;
+                                        Rectangle {
+                                            horizontal-stretch: 1.2;
+                                            height: 22px;
+                                            background: transparent;
+                                            Text {
+                                                width: parent.width;
+                                                height: parent.height;
+                                                text: root.text.detail-module-path;
+                                                color: MuiColors.text-secondary;
+                                                font-size: 9.5px;
+                                                vertical-alignment: center;
+                                                overflow: elide;
+                                            }
                                         }
                                         Text {
-                                            width: 60px;
+                                            horizontal-stretch: 0;
+                                            width: 64px;
                                             text: root.text.detail-module-base;
-                                            color: #786c5c;
-                                            font-size: 9px;
+                                            color: MuiColors.text-secondary;
+                                            font-size: 9.5px;
+                                            vertical-alignment: center;
+                                            horizontal-alignment: right;
                                         }
                                         Text {
-                                            width: 42px;
+                                            horizontal-stretch: 0;
+                                            width: 44px;
                                             text: root.text.detail-module-size;
-                                            color: #786c5c;
-                                            font-size: 9px;
+                                            color: MuiColors.text-secondary;
+                                            font-size: 9.5px;
+                                            vertical-alignment: center;
                                             horizontal-alignment: right;
                                         }
                                     }
+                                    Rectangle {
+                                        height: 1px;
+                                        background: MuiColors.divider;
+                                    }
 
-                                    ListView {
+                                    MuiList {
                                         vertical-stretch: 1;
-
+                                        count: root.module-rows.length;
+                                        row-height: 28px;
                                         for module in root.module-rows : Rectangle {
-                                            height: 24px;
-                                            background: #110f0d;
+                                            height: 28px;
+                                            width: 100%;
+                                            background: transparent;
                                             HorizontalLayout {
-                                                padding-left: 7px;
-                                                padding-right: 7px;
-                                                spacing: 4px;
-                                                Text {
-                                                    horizontal-stretch: 1.1;
-                                                    text: module.name;
-                                                    color: #d9cdb8;
-                                                    font-size: 9px;
-                                                    vertical-alignment: center;
-                                                    overflow: elide;
+                                                    x: 12px;
+                                                width: parent.width - 24px;
+                                                height: parent.height;
+                                                spacing: 5px;
+                                                cross-axis-alignment: center;
+                                                Rectangle {
+                                                    horizontal-stretch: 2.6;
+                                                    height: parent.height;
+                                                    Text {
+                                                        width: parent.width;
+                                                        height: parent.height;
+                                                        text: module.name;
+                                                        color: MuiColors.text-primary;
+                                                        font-size: 10px;
+                                                        font-weight: 500;
+                                                        vertical-alignment: center;
+                                                        overflow: elide;
+                                                    }
+                                                }
+                                                Rectangle {
+                                                    horizontal-stretch: 1.2;
+                                                    height: parent.height;
+                                                    Text {
+                                                        width: parent.width;
+                                                        height: parent.height;
+                                                        text: module.path;
+                                                        color: MuiColors.text-muted;
+                                                        font-size: 9.5px;
+                                                        vertical-alignment: center;
+                                                        overflow: elide;
+                                                    }
                                                 }
                                                 Text {
-                                                    horizontal-stretch: 1.5;
-                                                    text: module.path;
-                                                    color: #8f816d;
-                                                    font-size: 9px;
-                                                    vertical-alignment: center;
-                                                    overflow: elide;
-                                                }
-                                                Text {
-                                                    width: 60px;
+                                                    horizontal-stretch: 0;
+                                                    width: 64px;
                                                     text: module.base;
-                                                    color: #a8987a;
+                                                    color: MuiColors.text-secondary;
+                                                    font-family: "Consolas";
                                                     font-size: 9px;
+                                                    horizontal-alignment: right;
                                                     vertical-alignment: center;
-                                                    overflow: elide;
                                                 }
                                                 Text {
-                                                    width: 42px;
+                                                    horizontal-stretch: 0;
+                                                    width: 44px;
                                                     text: module.size;
-                                                    color: #a8987a;
+                                                    color: MuiColors.text-secondary;
                                                     font-size: 9px;
-                                                    vertical-alignment: center;
                                                     horizontal-alignment: right;
-                                                    overflow: elide;
+                                                    vertical-alignment: center;
                                                 }
+                                            }
+                                            Rectangle {
+                                                y: parent.height - 1px;
+                                                width: 100%;
+                                                height: 1px;
+                                                background: rgba(201, 169, 110, 0.08);
                                             }
                                         }
                                     }
@@ -1285,347 +2133,392 @@ export component AppWindow inherits Window {
                     }
                 }
 
+                // ── Settings Tab ──
                 if root.current-page == 1 : Rectangle {
                     x: 0;
                     y: 0;
                     width: 100%;
                     height: 100%;
-                    background: #0a0a0a;
+                    background: MuiColors.canvas;
 
-                    VerticalLayout {
-                        padding: 18px;
-                        spacing: 10px;
+                    MuiScroll {
+                        width: parent.width;
+                        height: parent.height;
+                        content-height: settings-col.preferred-height + 48px;
 
-                        Text {
-                            text: root.text.settings-title;
-                            color: #e6dcc8;
-                            font-size: 20px;
-                            font-weight: 700;
-                        }
-                        Text {
-                            text: root.text.settings-subtitle;
-                            color: #a8987a;
-                            font-size: 12px;
-                            wrap: word-wrap;
-                        }
-
-                        if root.notice-message != "" : Rectangle {
-                            horizontal-stretch: 1;
-                            height: 30px;
-                            border-radius: 4px;
-                            border-width: 1px;
-                            border-color: root.notice-is-error ? #8b1a1a : #6f5b36;
-                            background: root.notice-is-error ? #2a1212 : #221c12;
-                            Text {
-                                x: 10px;
-                                width: parent.width - 20px;
-                                height: parent.height;
-                                text: root.notice-message;
-                                color: root.notice-is-error ? #edb5aa : #d8c7a7;
-                                font-size: 11px;
-                                vertical-alignment: center;
-                                overflow: elide;
-                            }
-                        }
-
-                        ScrollView {
-                            vertical-stretch: 1;
-                            horizontal-scrollbar-policy: ScrollBarPolicy.always-off;
+                        VerticalLayout {
+                            width: parent.width - 12px;
+                            padding-left: 16px;
+                            padding-top: 12px;
+                            padding-bottom: 16px;
+                            padding-right: 12px;
+                            spacing: 0px;
 
                             Rectangle {
-                                width: parent.width;
-                                height: settings-content.preferred-height;
-                                background: transparent;
+                                border-radius: 4px;
+                                border-width: 1px;
+                                border-color: MuiColors.divider;
+                                background: MuiColors.paper;
+                                height: settings-col.preferred-height + 32px;
 
-                                settings-content := VerticalLayout {
-                                    width: parent.width;
-                                    padding-right: 14px;
-                                    spacing: 12px;
+                                settings-col := VerticalLayout {
+                                    x: 16px;
+                                    y: 16px;
+                                    width: parent.width - 32px;
+                                    spacing: 0px;
 
-                                    Rectangle {
-                                        border-radius: 7px;
-                                        border-width: 1px;
-                                        border-color: #30271f;
-                                        background: #181412;
-
-                                        VerticalLayout {
-                                            padding: 14px;
-                                            spacing: 7px;
-
+                                    // Section 1: Speed shortcuts
+                                    HorizontalLayout {
+                                        height: 28px;
+                                        spacing: 8px;
+                                        cross-axis-alignment: center;
+                                        SvgIcon {
+                                            width: 18px;
+                                            height: 18px;
+                                            icon-name: "speed";
+                                            icon-color: MuiColors.crimson;
+                                        }
+                                        Text {
+                                            text: root.text.settings-speed-shortcuts.to-uppercase();
+                                            color: MuiColors.text-secondary;
+                                            font-size: 12px;
+                                            font-weight: 600;
+                                        }
+                                        Rectangle { horizontal-stretch: 1; }
+                                    }
+                                    HorizontalLayout {
+                                        height: 24px;
+                                        spacing: 12px;
+                                        cross-axis-alignment: center;
+                                        Text {
+                                            horizontal-stretch: 1;
+                                            text: "";
+                                        }
+                                        Text {
+                                            width: min(220px, parent.width * 0.42);
+                                            text: root.text.settings-shortcut;
+                                            color: MuiColors.text-secondary;
+                                            font-size: 11px;
+                                        }
+                                        Text {
+                                            width: 96px;
+                                            text: root.text.settings-step;
+                                            color: MuiColors.text-secondary;
+                                            font-size: 11px;
+                                        }
+                                    }
+                                    for row[act] in [
+                                        { label: root.text.settings-increase, value: root.increase-shortcut, parts: root.increase-shortcut-parts },
+                                        { label: root.text.settings-decrease, value: root.decrease-shortcut, parts: root.decrease-shortcut-parts },
+                                        { label: root.text.settings-reset, value: root.reset-shortcut, parts: root.reset-shortcut-parts }
+                                    ] : Rectangle {
+                                        height: 40px;
+                                        HorizontalLayout {
+                                            width: parent.width;
+                                            height: parent.height;
+                                            spacing: 12px;
+                                            cross-axis-alignment: center;
                                             Text {
-                                                text: root.text.settings-speed-shortcuts;
-                                                color: #d8c7a7;
-                                                font-size: 13px;
-                                                font-weight: 600;
+                                                horizontal-stretch: 1;
+                                                text: row.label;
+                                                color: MuiColors.text-primary;
+                                                font-size: 12px;
                                             }
-
-                                            HorizontalLayout {
-                                                height: 34px;
-                                                spacing: 8px;
-                                                Text {
-                                                    width: 108px;
-                                                    text: root.text.settings-increase;
-                                                    color: #c9b99d;
-                                                    font-size: 11px;
-                                                    vertical-alignment: center;
-                                                }
-                                                ShortcutCapture {
-                                                    horizontal-stretch: 1;
-                                                    action: 0;
-                                                    value: root.increase-shortcut;
-                                                    not-set-label: root.text.shortcut-not-set;
-                                                    placeholder: root.text.shortcut-press;
-                                                    capture-label: root.text.settings-capture;
-                                                    clear-label: root.text.settings-clear;
-                                                    captured(action, text, ctrl, shift, alt, meta) => {
-                                                        return root.shortcut-captured(action, text, ctrl, shift, alt, meta);
-                                                    }
-                                                    cleared(action) => { root.shortcut-cleared(action); }
-                                                }
-                                                Text {
-                                                    width: 38px;
-                                                    text: root.text.settings-step;
-                                                    color: #8f816d;
-                                                    font-size: 10px;
-                                                    vertical-alignment: center;
-                                                }
-                                                GoldButton {
-                                                    width: 30px;
-                                                    compact: true;
-                                                    label: "−";
-                                                    clicked => { root.speed-step-adjusted(0, false); }
-                                                }
-                                                Text {
-                                                    width: 34px;
-                                                    text: root.increase-step-text;
-                                                    color: #e6dcc8;
-                                                    font-size: 11px;
-                                                    horizontal-alignment: center;
-                                                    vertical-alignment: center;
-                                                }
-                                                GoldButton {
-                                                    width: 30px;
-                                                    compact: true;
-                                                    label: "+";
-                                                    clicked => { root.speed-step-adjusted(0, true); }
-                                                }
+                                            ShortcutField {
+                                                width: min(220px, parent.width * 0.42);
+                                                value: row.value;
+                                                parts: row.parts;
+                                                action: act;
+                                                not-set-label: root.text.shortcut-not-set;
+                                                press-label: root.text.shortcut-press;
+                                                captured(a, t, c, s, al, m) => { return root.shortcut-captured(a, t, c, s, al, m); }
+                                                cleared(a) => { root.shortcut-cleared(a); }
                                             }
-
-                                            HorizontalLayout {
-                                                height: 34px;
-                                                spacing: 8px;
-                                                Text {
-                                                    width: 108px;
-                                                    text: root.text.settings-decrease;
-                                                    color: #c9b99d;
-                                                    font-size: 11px;
-                                                    vertical-alignment: center;
-                                                }
-                                                ShortcutCapture {
-                                                    horizontal-stretch: 1;
-                                                    action: 1;
-                                                    value: root.decrease-shortcut;
-                                                    not-set-label: root.text.shortcut-not-set;
-                                                    placeholder: root.text.shortcut-press;
-                                                    capture-label: root.text.settings-capture;
-                                                    clear-label: root.text.settings-clear;
-                                                    captured(action, text, ctrl, shift, alt, meta) => {
-                                                        return root.shortcut-captured(action, text, ctrl, shift, alt, meta);
-                                                    }
-                                                    cleared(action) => { root.shortcut-cleared(action); }
-                                                }
-                                                Text {
-                                                    width: 38px;
-                                                    text: root.text.settings-step;
-                                                    color: #8f816d;
-                                                    font-size: 10px;
-                                                    vertical-alignment: center;
-                                                }
-                                                GoldButton {
-                                                    width: 30px;
-                                                    compact: true;
-                                                    label: "−";
-                                                    clicked => { root.speed-step-adjusted(1, false); }
-                                                }
-                                                Text {
-                                                    width: 34px;
-                                                    text: root.decrease-step-text;
-                                                    color: #e6dcc8;
-                                                    font-size: 11px;
-                                                    horizontal-alignment: center;
-                                                    vertical-alignment: center;
-                                                }
-                                                GoldButton {
-                                                    width: 30px;
-                                                    compact: true;
-                                                    label: "+";
-                                                    clicked => { root.speed-step-adjusted(1, true); }
-                                                }
+                                            if act < 2 : Stepper {
+                                                width: 96px;
+                                                value: act == 0 ? root.increase-step-text : root.decrease-step-text;
+                                                adjust(inc) => { root.speed-step-adjusted(act, inc); }
                                             }
-
-                                            HorizontalLayout {
-                                                height: 34px;
-                                                spacing: 8px;
-                                                Text {
-                                                    width: 108px;
-                                                    text: root.text.settings-reset;
-                                                    color: #c9b99d;
-                                                    font-size: 11px;
-                                                    vertical-alignment: center;
-                                                }
-                                                ShortcutCapture {
-                                                    horizontal-stretch: 1;
-                                                    action: 2;
-                                                    value: root.reset-shortcut;
-                                                    not-set-label: root.text.shortcut-not-set;
-                                                    placeholder: root.text.shortcut-press;
-                                                    capture-label: root.text.settings-capture;
-                                                    clear-label: root.text.settings-clear;
-                                                    captured(action, text, ctrl, shift, alt, meta) => {
-                                                        return root.shortcut-captured(action, text, ctrl, shift, alt, meta);
-                                                    }
-                                                    cleared(action) => { root.shortcut-cleared(action); }
-                                                }
-                                            }
+                                            if act >= 2 : Rectangle { width: 96px; }
+                                        }
+                                        if act < 2 : Rectangle {
+                                            y: parent.height - 1px;
+                                            width: 100%;
+                                            height: 1px;
+                                            background: rgba(201, 169, 110, 0.08);
                                         }
                                     }
 
+                                    // Section 2: Gear shortcuts
                                     Rectangle {
-                                        border-radius: 7px;
-                                        border-width: 1px;
-                                        border-color: #30271f;
-                                        background: #181412;
-
-                                        VerticalLayout {
-                                            padding: 14px;
-                                            spacing: 7px;
-
+                                        height: 25px;
+                                        Rectangle {
+                                            y: 8px;
+                                            width: 100%;
+                                            height: 1px;
+                                            background: MuiColors.divider;
+                                        }
+                                    }
+                                    HorizontalLayout {
+                                        height: 28px;
+                                        spacing: 8px;
+                                        cross-axis-alignment: center;
+                                        SvgIcon {
+                                            width: 18px;
+                                            height: 18px;
+                                            icon-name: "tune";
+                                            icon-color: MuiColors.primary;
+                                        }
+                                        Text {
+                                            text: root.text.settings-gears.to-uppercase();
+                                            color: MuiColors.text-secondary;
+                                            font-size: 12px;
+                                            font-weight: 600;
+                                        }
+                                        Rectangle { horizontal-stretch: 1; }
+                                    }
+                                    HorizontalLayout {
+                                        height: 24px;
+                                        spacing: 12px;
+                                        cross-axis-alignment: center;
+                                        Text {
+                                            horizontal-stretch: 1;
+                                            text: "";
+                                        }
+                                        Text {
+                                            width: min(220px, parent.width * 0.42);
+                                            text: root.text.settings-shortcut;
+                                            color: MuiColors.text-secondary;
+                                            font-size: 11px;
+                                        }
+                                        Text {
+                                            width: 96px;
+                                            text: root.text.settings-multiplier;
+                                            color: MuiColors.text-secondary;
+                                            font-size: 11px;
+                                        }
+                                    }
+                                    for row[g] in [
+                                        { value: root.gear1-shortcut, parts: root.gear1-shortcut-parts, mult: root.gear1-speed-text },
+                                        { value: root.gear2-shortcut, parts: root.gear2-shortcut-parts, mult: root.gear2-speed-text },
+                                        { value: root.gear3-shortcut, parts: root.gear3-shortcut-parts, mult: root.gear3-speed-text },
+                                        { value: root.gear4-shortcut, parts: root.gear4-shortcut-parts, mult: root.gear4-speed-text },
+                                        { value: root.gear5-shortcut, parts: root.gear5-shortcut-parts, mult: root.gear5-speed-text }
+                                    ] : Rectangle {
+                                        height: 40px;
+                                        HorizontalLayout {
+                                            width: parent.width;
+                                            height: parent.height;
+                                            spacing: 12px;
+                                            cross-axis-alignment: center;
                                             Text {
-                                                text: root.text.settings-gears;
-                                                color: #d8c7a7;
-                                                font-size: 13px;
-                                                font-weight: 600;
+                                                horizontal-stretch: 1;
+                                                text: root.text.settings-gear + " " + (g + 1);
+                                                color: MuiColors.text-primary;
+                                                font-size: 12px;
                                             }
-
-                                            for gear in [0, 1, 2, 3, 4] : HorizontalLayout {
-                                                height: 34px;
-                                                spacing: 8px;
-                                                Text {
-                                                    width: 108px;
-                                                    text: root.text.settings-gear + " G" + (gear + 1);
-                                                    color: #c9b99d;
-                                                    font-size: 11px;
-                                                    vertical-alignment: center;
-                                                }
-                                                ShortcutCapture {
-                                                    horizontal-stretch: 1;
-                                                    action: gear + 3;
-                                                    value: gear == 0 ? root.gear1-shortcut : (gear == 1 ? root.gear2-shortcut : (gear == 2 ? root.gear3-shortcut : (gear == 3 ? root.gear4-shortcut : root.gear5-shortcut)));
-                                                    not-set-label: root.text.shortcut-not-set;
-                                                    placeholder: root.text.shortcut-press;
-                                                    capture-label: root.text.settings-capture;
-                                                    clear-label: root.text.settings-clear;
-                                                    captured(action, text, ctrl, shift, alt, meta) => {
-                                                        return root.shortcut-captured(action, text, ctrl, shift, alt, meta);
-                                                    }
-                                                    cleared(action) => { root.shortcut-cleared(action); }
-                                                }
-                                                Text {
-                                                    width: 70px;
-                                                    text: root.text.settings-multiplier;
-                                                    color: #8f816d;
-                                                    font-size: 10px;
-                                                    vertical-alignment: center;
-                                                }
-                                                GoldButton {
-                                                    width: 30px;
-                                                    compact: true;
-                                                    label: "−";
-                                                    clicked => { root.gear-speed-adjusted(gear, false); }
-                                                }
-                                                Text {
-                                                    width: 48px;
-                                                    text: gear == 0 ? root.gear1-speed-text : (gear == 1 ? root.gear2-speed-text : (gear == 2 ? root.gear3-speed-text : (gear == 3 ? root.gear4-speed-text : root.gear5-speed-text)));
-                                                    color: #e6dcc8;
-                                                    font-size: 11px;
-                                                    horizontal-alignment: center;
-                                                    vertical-alignment: center;
-                                                }
-                                                GoldButton {
-                                                    width: 30px;
-                                                    compact: true;
-                                                    label: "+";
-                                                    clicked => { root.gear-speed-adjusted(gear, true); }
-                                                }
+                                            ShortcutField {
+                                                width: min(220px, parent.width * 0.42);
+                                                value: row.value;
+                                                parts: row.parts;
+                                                action: g + 3;
+                                                not-set-label: root.text.shortcut-not-set;
+                                                press-label: root.text.shortcut-press;
+                                                captured(a, t, c, s, al, m) => { return root.shortcut-captured(a, t, c, s, al, m); }
+                                                cleared(a) => { root.shortcut-cleared(a); }
                                             }
+                                            Stepper {
+                                                width: 96px;
+                                                value: row.mult;
+                                                adjust(inc) => { root.gear-speed-adjusted(g, inc); }
+                                            }
+                                        }
+                                        if g < 4 : Rectangle {
+                                            y: parent.height - 1px;
+                                            width: 100%;
+                                            height: 1px;
+                                            background: rgba(201, 169, 110, 0.08);
                                         }
                                     }
 
+                                    // Section 3: General settings
                                     Rectangle {
-                                        border-radius: 7px;
-                                        border-width: 1px;
-                                        border-color: #30271f;
-                                        background: #181412;
+                                        height: 25px;
+                                        Rectangle {
+                                            y: 8px;
+                                            width: 100%;
+                                            height: 1px;
+                                            background: MuiColors.divider;
+                                        }
+                                    }
+                                    HorizontalLayout {
+                                        height: 28px;
+                                        spacing: 8px;
+                                        cross-axis-alignment: center;
+                                        SvgIcon {
+                                            width: 18px;
+                                            height: 18px;
+                                            icon-name: "settings";
+                                            icon-color: MuiColors.text-secondary;
+                                        }
+                                        Text {
+                                            text: root.text.settings-general.to-uppercase();
+                                            color: MuiColors.text-secondary;
+                                            font-size: 12px;
+                                            font-weight: 600;
+                                        }
+                                        Rectangle { horizontal-stretch: 1; }
+                                    }
 
-                                        VerticalLayout {
-                                            padding: 14px;
-                                            spacing: 9px;
-
+                                    Rectangle {
+                                        height: 38px;
+                                        HorizontalLayout {
+                                            width: parent.width;
+                                            height: parent.height;
+                                            spacing: 8px;
+                                            cross-axis-alignment: center;
+                                            SvgIcon {
+                                                width: 16px;
+                                                height: 16px;
+                                                icon-name: "power";
+                                                icon-color: MuiColors.text-secondary;
+                                            }
                                             Text {
-                                                text: root.text.settings-general;
-                                                color: #d8c7a7;
-                                                font-size: 13px;
-                                                font-weight: 600;
+                                                horizontal-stretch: 1;
+                                                text: root.text.settings-auto-start;
+                                                color: MuiColors.text-primary;
+                                                font-size: 12px;
                                             }
-
-                                            HorizontalLayout {
+                                            ToggleSwitch {
+                                                checked: root.settings-auto-start;
+                                                toggled => { root.auto-start-toggled(); }
+                                            }
+                                        }
+                                        Rectangle {
+                                            y: parent.height - 1px;
+                                            width: 100%;
+                                            height: 1px;
+                                            background: rgba(201, 169, 110, 0.1);
+                                        }
+                                    }
+                                    Rectangle {
+                                        height: 38px;
+                                        HorizontalLayout {
+                                            width: parent.width;
+                                            height: parent.height;
+                                            spacing: 8px;
+                                            cross-axis-alignment: center;
+                                            SvgIcon {
+                                                width: 16px;
+                                                height: 16px;
+                                                icon-name: "pin";
+                                                icon-color: MuiColors.text-secondary;
+                                            }
+                                            Text {
+                                                horizontal-stretch: 1;
+                                                text: root.text.settings-always-on-top;
+                                                color: MuiColors.text-primary;
+                                                font-size: 12px;
+                                            }
+                                            ToggleSwitch {
+                                                checked: root.settings-always-on-top;
+                                                toggled => { root.always-on-top-toggled(); }
+                                            }
+                                        }
+                                        Rectangle {
+                                            y: parent.height - 1px;
+                                            width: 100%;
+                                            height: 1px;
+                                            background: rgba(201, 169, 110, 0.1);
+                                        }
+                                    }
+                                    Rectangle {
+                                        height: 40px;
+                                        HorizontalLayout {
+                                            width: parent.width;
+                                            height: parent.height;
+                                            spacing: 8px;
+                                            cross-axis-alignment: center;
+                                            SvgIcon {
+                                                width: 16px;
+                                                height: 16px;
+                                                icon-name: "language";
+                                                icon-color: MuiColors.text-secondary;
+                                            }
+                                            Text {
+                                                horizontal-stretch: 1;
+                                                text: root.text.settings-language;
+                                                color: MuiColors.text-primary;
+                                                font-size: 12px;
+                                            }
+                                            Rectangle {
+                                                property <[string]> langs: ["简体中文", "繁體中文", "日本語", "한국어", "Deutsch", "Français", "English"];
+                                                width: 150px;
                                                 height: 30px;
-                                                spacing: 10px;
+                                                border-radius: 4px;
+                                                border-width: 1px;
+                                                border-color: rgba(201, 169, 110, 0.28);
+                                                background: #12100e;
                                                 Text {
-                                                    horizontal-stretch: 1;
-                                                    text: root.text.settings-auto-start;
-                                                    color: #c9b99d;
+                                                    x: 12px;
+                                                    width: parent.width - 38px;
+                                                    height: parent.height;
+                                                    text: parent.langs[root.language-index];
+                                                    color: MuiColors.text-primary;
                                                     font-size: 12px;
                                                     vertical-alignment: center;
                                                 }
-                                                ToggleSwitch {
-                                                    checked: root.settings-auto-start;
-                                                    toggled => { root.auto-start-toggled(); }
+                                                SvgIcon {
+                                                    x: parent.width - 24px;
+                                                    y: 7px;
+                                                    width: 16px;
+                                                    height: 16px;
+                                                    icon-name: "chevron-down";
+                                                    icon-color: MuiColors.text-secondary;
                                                 }
-                                            }
-
-                                            HorizontalLayout {
-                                                height: 30px;
-                                                spacing: 10px;
-                                                Text {
-                                                    horizontal-stretch: 1;
-                                                    text: root.text.settings-always-on-top;
-                                                    color: #c9b99d;
-                                                    font-size: 12px;
-                                                    vertical-alignment: center;
+                                                TouchArea {
+                                                    mouse-cursor: pointer;
+                                                    clicked => { lang-popup.show(); }
                                                 }
-                                                ToggleSwitch {
-                                                    checked: root.settings-always-on-top;
-                                                    toggled => { root.always-on-top-toggled(); }
-                                                }
-                                            }
-
-                                            HorizontalLayout {
-                                                height: 34px;
-                                                spacing: 10px;
-                                                Text {
-                                                    horizontal-stretch: 1;
-                                                    text: root.text.settings-language;
-                                                    color: #c9b99d;
-                                                    font-size: 12px;
-                                                    vertical-alignment: center;
-                                                }
-                                                ComboBox {
-                                                    width: 190px;
-                                                    model: ["简体中文", "繁體中文", "日本語", "한국어", "Deutsch", "Français", "English"];
-                                                    current-index <=> root.language-index;
-                                                    selected(value) => {
-                                                        root.language-selected(root.language-index);
+                                                lang-popup := PopupWindow {
+                                                    x: 0px;
+                                                    y: -(7 * 32px + 10px);
+                                                    width: 150px;
+                                                    height: 7 * 32px + 8px;
+                                                    close-policy: PopupClosePolicy.close-on-click-outside;
+                                                    Rectangle {
+                                                        width: parent.width;
+                                                        height: parent.height;
+                                                        border-radius: 4px;
+                                                        border-width: 1px;
+                                                        border-color: MuiColors.divider;
+                                                        background: #221d19;
+                                                        VerticalLayout {
+                                                            padding: 4px;
+                                                            spacing: 0px;
+                                                            for label[i] in ["简体中文", "繁體中文", "日本語", "한국어", "Deutsch", "Français", "English"] : Rectangle {
+                                                                height: 32px;
+                                                                background: lang-item-touch.has-hover ? MuiColors.selected : (i == root.language-index ? rgba(201, 169, 110, 0.08) : transparent);
+                                                                Text {
+                                                                    x: 12px;
+                                                                    y: 0px;
+                                                                    width: parent.width - 24px;
+                                                                    height: parent.height;
+                                                                    text: label;
+                                                                    color: i == root.language-index ? MuiColors.primary : MuiColors.text-primary;
+                                                                    font-size: 12px;
+                                                                    vertical-alignment: center;
+                                                                }
+                                                                lang-item-touch := TouchArea {
+                                                                    mouse-cursor: pointer;
+                                                                    clicked => {
+                                                                        root.language-index = i;
+                                                                        root.language-selected(i);
+                                                                        lang-popup.close();
+                                                                    }
+                                                                }
+                                                            }
+                                                        }
                                                     }
                                                 }
                                             }
@@ -1637,76 +2530,136 @@ export component AppWindow inherits Window {
                     }
                 }
 
+                // ── About Tab ──
                 if root.current-page == 2 : Rectangle {
                     x: 0;
                     y: 0;
                     width: 100%;
                     height: 100%;
-                    background: #0a0a0a;
+                    background: MuiColors.canvas;
+                    clip: true;
 
-                    Rectangle {
-                        width: min(parent.width - 36px, 460px);
-                        height: min(parent.height - 36px, 540px);
-                        x: (parent.width - self.width) / 2;
-                        y: (parent.height - self.height) / 2;
-                        border-radius: 8px;
-                        border-width: 1px;
-                        border-color: #30271f;
-                        background: #181412;
-
+                    MuiScroll {
+                        width: parent.width;
+                        height: parent.height;
+                        content-height: 490px;
                         VerticalLayout {
-                            padding: 22px;
-                            spacing: 9px;
+                            width: parent.width;
+                            alignment: start;
+                            padding-top: 40px;
+                            padding-bottom: 24px;
+                            spacing: 0px;
 
                             HorizontalLayout {
+                                width: 100%;
                                 alignment: center;
-                                Image {
-                                    width: 76px;
-                                    height: 76px;
-                                    source: @image-url("../../../assets/icons/icon.png");
+                                VerticalLayout {
+                                    width: min(400px, root.width - 110px);
+                                    spacing: 6px;
+
+                                    HorizontalLayout {
+                                        height: 84px;
+                                        alignment: center;
+                                        Image {
+                                            width: 76px;
+                                            height: 80px;
+                                            source: @image-url("../../../assets/icons/icon.png");
+                                        }
+                                    }
+                                    Text {
+                                        text: root.text.about-title;
+                                        color: MuiColors.primary;
+                                        font-size: 22px;
+                                        font-weight: 700;
+                                        horizontal-alignment: center;
+                                        height: 30px;
+                                    }
+                                    Text {
+                                        text: root.text.about-description;
+                                        color: MuiColors.text-secondary;
+                                        font-size: 13px;
+                                        horizontal-alignment: center;
+                                        wrap: word-wrap;
+                                    }
+                                    Rectangle { height: 22px; }
+
+                                    Rectangle {
+                                        height: about-rows.preferred-height + 36px;
+                                        border-radius: 4px;
+                                        border-width: 1px;
+                                        border-color: MuiColors.divider;
+                                        background: MuiColors.paper;
+
+                                        about-rows := VerticalLayout {
+                                            x: 18px;
+                                            y: 10px;
+                                            width: parent.width - 36px;
+                                            spacing: 0px;
+
+                                            for row[i] in [
+                                                { label: root.text.about-author, value: "wangneal" },
+                                                { label: root.text.about-license, value: "GPL v3" },
+                                                { label: root.text.about-version, value: root.app-version },
+                                                { label: root.text.about-system, value: root.os-version }
+                                            ] : Rectangle {
+                                                height: 36px;
+                                                HorizontalLayout {
+                                                    width: parent.width;
+                                                    height: parent.height;
+                                                    Text {
+                                                        text: row.label;
+                                                        color: MuiColors.text-secondary;
+                                                        font-size: 12px;
+                                                        font-weight: 600;
+                                                        vertical-alignment: center;
+                                                    }
+                                                    Rectangle { horizontal-stretch: 1; }
+                                                    Text {
+                                                        text: row.value;
+                                                        color: i >= 2 ? MuiColors.text-secondary : MuiColors.text-primary;
+                                                        font-size: i >= 2 ? 11px : 12px;
+                                                        vertical-alignment: center;
+                                                        max-width: 210px;
+                                                        overflow: elide;
+                                                    }
+                                                }
+                                                Rectangle {
+                                                    y: parent.height - 1px;
+                                                    width: 100%;
+                                                    height: 1px;
+                                                    background: MuiColors.divider;
+                                                }
+                                            }
+                                            Rectangle {
+                                                height: 38px;
+                                                HorizontalLayout {
+                                                    width: parent.width;
+                                                    height: parent.height;
+                                                    cross-axis-alignment: center;
+                                                    Text {
+                                                        text: "GitHub";
+                                                        color: MuiColors.text-secondary;
+                                                        font-size: 12px;
+                                                        font-weight: 600;
+                                                    }
+                                                    Rectangle { horizontal-stretch: 1; }
+                                                    Text {
+                                                        text: "github.com/wangneal369/DzsSpeedy";
+                                                        color: MuiColors.primary;
+                                                        font-size: 12px;
+                                                        vertical-alignment: center;
+                                                        overflow: elide;
+                                                    }
+                                                }
+                                                github-touch := TouchArea {
+                                                    mouse-cursor: pointer;
+                                                    clicked => { root.open-github-requested(); }
+                                                }
+                                            }
+                                        }
+                                    }
                                 }
                             }
-                            Text {
-                                text: root.text.about-title;
-                                color: #c9a96e;
-                                font-size: 20px;
-                                font-weight: 700;
-                                horizontal-alignment: center;
-                            }
-                            Text {
-                                text: root.text.about-description;
-                                color: #a8987a;
-                                font-size: 11px;
-                                horizontal-alignment: center;
-                                wrap: word-wrap;
-                            }
-                            Rectangle {
-                                height: 1px;
-                                background: rgba(201, 169, 110, 0.18);
-                            }
-                            DetailLine { label: root.text.about-author; value: "wangneal"; }
-                            DetailLine { label: root.text.about-license; value: "GPL v3"; }
-                            DetailLine { label: root.text.about-version; value: root.app-version; }
-                            DetailLine { label: root.text.about-system; value: root.os-version; }
-                            Rectangle {
-                                height: 34px;
-                                border-radius: 4px;
-                                border-width: 1px;
-                                border-color: github-touch.has-hover ? #c9a96e : #3c3127;
-                                background: github-touch.has-hover ? #2b2118 : #1d1814;
-                                Text {
-                                    text: "github.com/wangneal369/DzsSpeedy  ↗";
-                                    color: #d4b77e;
-                                    font-size: 11px;
-                                    horizontal-alignment: center;
-                                    vertical-alignment: center;
-                                }
-                                github-touch := TouchArea {
-                                    mouse-cursor: pointer;
-                                    clicked => { root.open-github-requested(); }
-                                }
-                            }
-                            Rectangle { vertical-stretch: 1; }
                         }
                     }
                 }
@@ -1714,6 +2667,7 @@ export component AppWindow inherits Window {
         }
     }
 
+    // ── 8 edge/corner resize handles (disabled when maximized) ──
     ResizeStrip {
         x: 0px;
         y: 12px;

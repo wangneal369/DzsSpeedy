@@ -181,7 +181,6 @@ pub fn required_keys() -> &'static [&'static str] {
         "process.loading",
         "process.noResults",
         "process.asura",
-        "process.only32",
         "process.unsupported64",
         "process.statusNotInjected",
         "process.statusInitializing",

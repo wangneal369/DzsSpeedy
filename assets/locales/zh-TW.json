@@ -53,7 +53,6 @@
     "disableFail": "停用加速失敗",
     "statusFail": "查詢注入狀態失敗",
     "asura": "Asura",
-    "only32": "僅顯示 32 位元",
     "unsupported64": "不支援 x64",
     "statusNotInjected": "未注入",
     "statusInitializing": "初始化…",

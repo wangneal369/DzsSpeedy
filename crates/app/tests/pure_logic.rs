@@ -114,7 +114,7 @@ fn process_search_matches_name_pid_and_window_title() {
 }
 
 #[test]
-fn asura_chip_and_32_bit_toggle_compose_with_search() {
+fn asura_chip_composes_with_search() {
     let processes = vec![
         process(1, "Asura.exe", "x86", Some("斗战神")),
         process(2, "AsuraHelper.exe", "x64", Some("Asura helper")),
@@ -122,14 +122,13 @@ fn asura_chip_and_32_bit_toggle_compose_with_search() {
     ];
 
     let filter = ProcessFilter {
-        query: "asura".into(),
+        query: "helper".into(),
         asura_only: true,
-        only_32_bit: true,
     };
     let filtered = filter_processes(&processes, &filter);
     assert_eq!(
         filtered.iter().map(|item| item.pid).collect::<Vec<_>>(),
-        [1]
+        [2]
     );
 }
 

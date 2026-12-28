@@ -53,7 +53,6 @@
     "disableFail": "Deaktivierung fehlgeschlagen",
     "statusFail": "Abfrage des Injektionsstatus fehlgeschlagen",
     "asura": "Asura",
-    "only32": "Nur 32 Bit",
     "unsupported64": "x64 nicht unterstützt",
     "statusNotInjected": "Nicht injiziert",
     "statusInitializing": "Initialisierung…",

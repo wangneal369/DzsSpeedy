@@ -69,11 +69,7 @@ impl<'de> Deserialize<'de> for SettingsState {
         D: Deserializer<'de>,
     {
         let value = Value::deserialize(deserializer)?;
-        let root = value
-            .get("settings")
-            .filter(|candidate| candidate.is_object())
-            .unwrap_or(&value);
-        let object = root.as_object().cloned().unwrap_or_default();
+        let object = value.as_object().cloned().unwrap_or_default();
         Ok(SettingsState::from_object(&object))
     }
 }

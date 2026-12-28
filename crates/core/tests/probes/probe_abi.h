@@ -25,4 +25,13 @@ typedef struct ProbeResult {
     unsigned long api_ok;
     ProbeClockDeltas clocks;
 } ProbeResult;
+
+typedef struct ProbeDeadlockArgs {
+    volatile long started_sleepers;
+    volatile long ready;
+    volatile long workers_finished;
+    volatile long rounds_completed;
+    volatile long clock_errors;
+    volatile long sleep5000_returned;
+} ProbeDeadlockArgs;
 #pragma pack(pop)

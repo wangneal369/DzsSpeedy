@@ -41,7 +41,6 @@ pub fn nudge_speed(speed: f64, delta: f64) -> f64 {
 pub struct ProcessFilter {
     pub query: String,
     pub asura_only: bool,
-    pub only_32_bit: bool,
 }
 
 pub fn filter_processes<'a>(
@@ -64,8 +63,7 @@ pub fn filter_processes<'a>(
                 || title.contains(&query);
             let asura_matches =
                 !filter.asura_only || name.contains("asura") || title.contains("asura");
-            let architecture_matches = !filter.only_32_bit || process.arch == "x86";
-            query_matches && asura_matches && architecture_matches
+            query_matches && asura_matches
         })
         .collect()
 }

@@ -53,7 +53,6 @@
     "disableFail": "Failed to disable speed",
     "statusFail": "Failed to query injection status",
     "asura": "Asura",
-    "only32": "32-bit only",
     "unsupported64": "x64 unsupported",
     "statusNotInjected": "Not injected",
     "statusInitializing": "Initializing…",

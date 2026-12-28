@@ -53,7 +53,6 @@
     "disableFail": "禁用加速失败",
     "statusFail": "查询注入状态失败",
     "asura": "Asura",
-    "only32": "仅显示 32 位",
     "unsupported64": "不支持 x64",
     "statusNotInjected": "未注入",
     "statusInitializing": "初始化…",

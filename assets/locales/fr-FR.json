@@ -53,7 +53,6 @@
     "disableFail": "Échec de la désactivation",
     "statusFail": "Échec de la vérification de l'état d'injection",
     "asura": "Asura",
-    "only32": "32 bits uniquement",
     "unsupported64": "x64 non pris en charge",
     "statusNotInjected": "Non injecté",
     "statusInitializing": "Initialisation…",

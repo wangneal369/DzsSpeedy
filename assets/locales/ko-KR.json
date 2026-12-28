@@ -53,7 +53,6 @@
     "disableFail": "가속 비활성화 실패",
     "statusFail": "주입 상태 확인 실패",
     "asura": "Asura",
-    "only32": "32비트만 표시",
     "unsupported64": "x64 미지원",
     "statusNotInjected": "주입 안 됨",
     "statusInitializing": "초기화 중…",
