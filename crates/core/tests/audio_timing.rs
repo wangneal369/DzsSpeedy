@@ -299,6 +299,17 @@ impl ProbeHost {
     }
 
     fn run_remote<T>(&self, module_name: &str, export: &[u8], input: &[u8], out: &mut T) -> u32 {
+        self.run_remote_timeout(module_name, export, input, out, Duration::from_secs(30))
+    }
+
+    fn run_remote_timeout<T>(
+        &self,
+        module_name: &str,
+        export: &[u8],
+        input: &[u8],
+        out: &mut T,
+        timeout: Duration,
+    ) -> u32 {
         unsafe {
             let size = input.len().max(std::mem::size_of::<T>()).max(16);
             let remote_mem = VirtualAllocEx(
@@ -324,7 +335,12 @@ impl ProbeHost {
                 None,
             )
             .expect("CreateRemoteThread(probe)");
-            assert_eq!(WaitForSingleObject(thread, INFINITE), WAIT_OBJECT_0);
+            let timeout_ms = timeout.as_millis().min(u32::MAX as u128) as u32;
+            assert_eq!(
+                WaitForSingleObject(thread, timeout_ms),
+                WAIT_OBJECT_0,
+                "remote probe {export:?} timed out after {timeout_ms}ms (probable deadlock)"
+            );
             let mut code = 0u32;
             GetExitCodeThread(thread, &mut code).unwrap();
             ReadProcessMemory(
@@ -658,4 +674,140 @@ fn winmm_forwarding_keeps_ordinary_caller_scaled() {
     let after = host.read_clocks("game_audio_engine.dll");
     let wall_ms = wall.elapsed().as_secs_f64() * 1000.0;
     assert_clock_rate("timeGetTime ordinary caller", after.time_get_time.wrapping_sub(before.time_get_time), wall_ms, 4.0, 0.8);
+}
+
+#[repr(C)]
+#[derive(Debug, Clone, Copy, Default)]
+struct ProbeDeadlockArgs {
+    started_sleepers: i32,
+    ready: i32,
+    workers_finished: i32,
+    rounds_completed: i32,
+    clock_errors: i32,
+    sleep5000_returned: i32,
+}
+
+#[test]
+fn long_sleeps_do_not_deadlock_concurrent_clocks_or_speed_changes() {
+    let host = ProbeHost::launch();
+    host.set_factor_and_enable(4.0);
+    let normal_mod = "game_audio_engine.dll";
+
+    let args = ProbeDeadlockArgs::default();
+    let size = std::mem::size_of::<ProbeDeadlockArgs>().max(16);
+    let remote_mem = unsafe {
+        let ptr = VirtualAllocEx(
+            host.handle,
+            None,
+            size,
+            MEM_COMMIT | MEM_RESERVE,
+            PAGE_READWRITE,
+        );
+        assert!(!ptr.is_null());
+        WriteProcessMemory(
+            host.handle,
+            ptr,
+            &args as *const ProbeDeadlockArgs as *const c_void,
+            size,
+            None,
+        )
+        .expect("WriteProcessMemory initial ProbeDeadlockArgs");
+        ptr
+    };
+
+    let start = host.module_proc(normal_mod, b"ProbeDeadlockConcurrency\0");
+    let start_fn: unsafe extern "system" fn(*mut c_void) -> u32 =
+        unsafe { std::mem::transmute(start) };
+    let orchestrator = unsafe {
+        CreateRemoteThread(
+            host.handle,
+            None,
+            0,
+            Some(start_fn),
+            Some(remote_mem as *const c_void),
+            0,
+            None,
+        )
+        .expect("CreateRemoteThread(ProbeDeadlockConcurrency)")
+    };
+
+    let start_wait = Instant::now();
+    loop {
+        let mut current = ProbeDeadlockArgs::default();
+        unsafe {
+            ReadProcessMemory(
+                host.handle,
+                remote_mem as *const c_void,
+                &mut current as *mut ProbeDeadlockArgs as *mut c_void,
+                size,
+                None,
+            )
+            .expect("ReadProcessMemory ProbeDeadlockArgs");
+        }
+        if current.ready != 0 || start_wait.elapsed() > Duration::from_secs(2) {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(2));
+    }
+
+    let t0 = Instant::now();
+    for speed in [2.0, 4.0, 2.0, 4.0, 2.0] {
+        host.controller
+            .set_speed(speed)
+            .expect("concurrent set_speed while threads sleep");
+    }
+
+    let deadline = t0 + Duration::from_secs(5);
+    let concurrent_ms = loop {
+        let mut current = ProbeDeadlockArgs::default();
+        unsafe {
+            ReadProcessMemory(
+                host.handle,
+                remote_mem as *const c_void,
+                &mut current as *mut ProbeDeadlockArgs as *mut c_void,
+                size,
+                None,
+            )
+            .expect("ReadProcessMemory ProbeDeadlockArgs (poll)");
+        }
+        if current.workers_finished == 8 || Instant::now() >= deadline {
+            let elapsed_ms = t0.elapsed().as_secs_f64() * 1000.0;
+            assert_eq!(
+                current.workers_finished, 8,
+                "concurrent clock/sleep workers did not finish in time: {current:?} (deadlock regression!)"
+            );
+            break elapsed_ms;
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    };
+
+    let mut code = 0u32;
+    assert_eq!(
+        unsafe { WaitForSingleObject(orchestrator, 500) },
+        WAIT_OBJECT_0,
+        "ProbeDeadlockConcurrency orchestrator did not exit promptly"
+    );
+    unsafe { GetExitCodeThread(orchestrator, &mut code).unwrap() };
+    assert_eq!(code, 0, "ProbeDeadlockConcurrency returned {code} after {concurrent_ms:.1}ms");
+    assert!(
+        concurrent_ms < 500.0,
+        "clock/Sleep(10) workers took {concurrent_ms:.1}ms (want < 500ms) while Sleep(5000)/SleepEx(INFINITE) active"
+    );
+
+    let mut final_args = ProbeDeadlockArgs::default();
+    unsafe {
+        ReadProcessMemory(
+            host.handle,
+            remote_mem as *const c_void,
+            &mut final_args as *mut ProbeDeadlockArgs as *mut c_void,
+            size,
+            None,
+        )
+        .unwrap();
+        let _ = CloseHandle(orchestrator);
+        let _ = VirtualFreeEx(host.handle, remote_mem, 0, MEM_RELEASE);
+    }
+    assert_eq!(final_args.rounds_completed, 48, "not all rounds completed: {final_args:?}");
+    assert_eq!(final_args.clock_errors, 0, "clock errors during concurrency: {final_args:?}");
+    assert_eq!(final_args.sleep5000_returned, 0, "Sleep(5000) returned early: {final_args:?}");
 }
