@@ -20,10 +20,13 @@
  */
 #include <windows.h>
 #include <winternl.h>
+#include <intrin.h>
+#include <limits.h>
 #include "Minhook.h"
 #include "speedpatch.h"
 #include <atomic>
 #include <mmsystem.h>
+#include <psapi.h>
 #include <sddl.h>
 #include <shared_mutex>
 #include <sstream>
@@ -609,16 +612,263 @@ double SpeedFactor()
     }
 }
 
+static DWORD SP_ScaleSleepDuration(DWORD dwMilliseconds)
+{
+    if (dwMilliseconds == 0 || dwMilliseconds == INFINITE)
+    {
+        return dwMilliseconds;
+    }
+    double scaled = static_cast<double>(dwMilliseconds) / SpeedFactor();
+    if (!(scaled >= 1.0))
+    {
+        return 1;
+    }
+    if (scaled >= static_cast<double>(INFINITE - 1))
+    {
+        return INFINITE - 1;
+    }
+    return static_cast<DWORD>(scaled);
+}
+
+static UINT SP_ScaleTimeSetEventDelay(UINT uDelay)
+{
+    if (uDelay == 0)
+    {
+        return 0;
+    }
+    double scaled = static_cast<double>(uDelay) / SpeedFactor();
+    if (!(scaled >= 1.0))
+    {
+        return 1;
+    }
+    if (scaled >= static_cast<double>(UINT_MAX))
+    {
+        return UINT_MAX;
+    }
+    return static_cast<UINT>(scaled);
+}
+
+static bool SP_StreqI(const wchar_t* a, const wchar_t* b)
+{
+    while (*a && *b)
+    {
+        wchar_t ca = *a;
+        wchar_t cb = *b;
+        if (ca >= L'A' && ca <= L'Z') ca = ca - L'A' + L'a';
+        if (cb >= L'A' && cb <= L'Z') cb = cb - L'A' + L'a';
+        if (ca != cb) return false;
+        ++a;
+        ++b;
+    }
+    return *a == L'\0' && *b == L'\0';
+}
+
+static bool SP_StartsWithI(const wchar_t* s, const wchar_t* prefix, size_t prefixLen)
+{
+    for (size_t i = 0; i < prefixLen; ++i)
+    {
+        wchar_t ca = s[i];
+        wchar_t cb = prefix[i];
+        if (ca >= L'A' && ca <= L'Z') ca = ca - L'A' + L'a';
+        if (cb >= L'A' && cb <= L'Z') cb = cb - L'A' + L'a';
+        if (ca != cb) return false;
+    }
+    return true;
+}
+
+static bool SP_EndsWithI(const wchar_t* s, const wchar_t* suffix)
+{
+    size_t slen = 0;
+    while (s[slen]) ++slen;
+    size_t tlen = 0;
+    while (suffix[tlen]) ++tlen;
+    if (slen < tlen) return false;
+    return SP_StartsWithI(s + (slen - tlen), suffix, tlen);
+}
+
+static bool SP_IsAudioModuleName(const wchar_t* name)
+{
+    if (name == nullptr || *name == L'\0')
+    {
+        return false;
+    }
+    static const wchar_t* const exactNames[] = {
+        L"audioses.dll",
+        L"mmdevapi.dll",
+        L"dsound.dll",
+        L"winmm.dll",
+        L"winmmbase.dll",
+        L"wdmaud.drv",
+        L"avrt.dll",
+        L"ksuser.dll",
+        L"msacm32.dll",
+        L"openal32.dll",
+        L"bass.dll",
+    };
+    for (const wchar_t* candidate : exactNames)
+    {
+        if (SP_StreqI(name, candidate))
+        {
+            return true;
+        }
+    }
+    if (!SP_EndsWithI(name, L".dll"))
+    {
+        return false;
+    }
+    if (SP_StartsWithI(name, L"xaudio2_", 8))
+    {
+        return true;
+    }
+    if (SP_StartsWithI(name, L"fmod", 4))
+    {
+        return true;
+    }
+    return false;
+}
+
+// Lock-free caller-module cache. Fast path checks a direct-mapped 4KB page cache
+// (no syscalls, no locks). On a page miss, resolves AllocationBase via VirtualQuery
+// (which does NOT take Loader Lock) and consults an AllocationBase cache; only on
+// an unknown module does it call K32GetMappedFileNameW and publish atomically.
+// Entries are published once and never overwritten in place for the same base:
+// writers store isAudio before publishing base with release ordering, and readers
+// re-check base after reading isAudio so they never observe a torn pair.
+struct SP_AllocCacheEntry
+{
+    std::atomic<uintptr_t> base;
+    std::atomic<uint32_t> isAudio;
+};
+
+static SP_AllocCacheEntry g_allocCache[512] = {};
+static std::atomic<uint64_t> g_pageCache[16384];
+
+static void SP_StorePageCacheEntry(const void* address, bool isAudio)
+{
+    uint64_t key = (static_cast<uint64_t>(reinterpret_cast<uintptr_t>(address) >> 12) << 1) | (isAudio ? 1ULL : 0ULL);
+    size_t slot = (static_cast<size_t>(reinterpret_cast<uintptr_t>(address) >> 12) * 2654435761u) & 16383u;
+    g_pageCache[slot].store(key, std::memory_order_relaxed);
+}
+
+__declspec(noinline)
+static bool SP_ResolveIsAudioAddressSlow(const void* address)
+{
+    MEMORY_BASIC_INFORMATION mbi = {};
+    if (VirtualQuery(address, &mbi, sizeof(mbi)) == 0 || mbi.AllocationBase == nullptr)
+    {
+        SP_StorePageCacheEntry(address, false);
+        return false;
+    }
+    uintptr_t allocBase = reinterpret_cast<uintptr_t>(mbi.AllocationBase);
+    size_t allocSlot = (static_cast<size_t>(allocBase >> 12) * 2654435761u) & 511u;
+    for (size_t probe = 0; probe < 8; ++probe)
+    {
+        const SP_AllocCacheEntry& entry = g_allocCache[(allocSlot + probe) & 511u];
+        if (entry.base.load(std::memory_order_acquire) == allocBase)
+        {
+            bool isAudio = entry.isAudio.load(std::memory_order_acquire) != 0;
+            if (entry.base.load(std::memory_order_acquire) != allocBase)
+            {
+                continue;
+            }
+            SP_StorePageCacheEntry(address, isAudio);
+            return isAudio;
+        }
+    }
+
+    wchar_t path[MAX_PATH] = {};
+    DWORD len = K32GetMappedFileNameW(GetCurrentProcess(), mbi.AllocationBase, path, MAX_PATH);
+    bool isAudio = false;
+    if (len > 0 && len <= MAX_PATH)
+    {
+        if (len < MAX_PATH)
+        {
+            path[len] = L'\0';
+        }
+        else
+        {
+            path[MAX_PATH - 1] = L'\0';
+        }
+        const wchar_t* baseName = path;
+        for (const wchar_t* p = path; *p; ++p)
+        {
+            if (*p == L'\\' || *p == L'/')
+            {
+                baseName = p + 1;
+            }
+        }
+        isAudio = SP_IsAudioModuleName(baseName);
+    }
+
+    for (size_t probe = 0; probe < 8; ++probe)
+    {
+        size_t idx = (allocSlot + probe) & 511u;
+        uintptr_t existing = g_allocCache[idx].base.load(std::memory_order_acquire);
+        if (existing == allocBase)
+        {
+            isAudio = g_allocCache[idx].isAudio.load(std::memory_order_acquire) != 0;
+            break;
+        }
+        if (existing == 0)
+        {
+            // Claim the slot with a non-zero sentinel so concurrent writers cannot
+            // publish conflicting flags, then publish isAudio and base in order.
+            uintptr_t sentinel = ~static_cast<uintptr_t>(0);
+            uintptr_t expected = 0;
+            if (g_allocCache[idx].base.compare_exchange_strong(expected, sentinel, std::memory_order_acquire))
+            {
+                g_allocCache[idx].isAudio.store(isAudio ? 1u : 0u, std::memory_order_relaxed);
+                g_allocCache[idx].base.store(allocBase, std::memory_order_release);
+            }
+            else if (expected == allocBase)
+            {
+                isAudio = g_allocCache[idx].isAudio.load(std::memory_order_acquire) != 0;
+            }
+            break;
+        }
+    }
+
+    SP_StorePageCacheEntry(address, isAudio);
+    return isAudio;
+}
+
+static bool SP_IsAudioModuleAddress(const void* address)
+{
+    if (address == nullptr)
+    {
+        return false;
+    }
+    uintptr_t pageNumber = reinterpret_cast<uintptr_t>(address) >> 12;
+    size_t pageSlot = (static_cast<size_t>(pageNumber) * 2654435761u) & 16383u;
+    uint64_t packed = g_pageCache[pageSlot].load(std::memory_order_relaxed);
+    if ((packed >> 1) == pageNumber && packed != 0)
+    {
+        return (packed & 1) != 0;
+    }
+    return SP_ResolveIsAudioAddressSlow(address);
+}
+
 VOID WINAPI DetourSleep(DWORD dwMilliseconds)
 {
+    void* caller = _ReturnAddress();
+    if (SP_IsAudioModuleAddress(caller))
+    {
+        realSleep(dwMilliseconds);
+        return;
+    }
     std::shared_lock<std::shared_mutex> lock(mutex);
-    realSleep(dwMilliseconds / SpeedFactor());
+    realSleep(SP_ScaleSleepDuration(dwMilliseconds));
 }
 
 DWORD WINAPI DetourSleepEx(DWORD dwMilliseconds, BOOL bAlertable)
 {
+    void* caller = _ReturnAddress();
+    if (SP_IsAudioModuleAddress(caller))
+    {
+        return realSleepEx(dwMilliseconds, bAlertable);
+    }
     std::shared_lock<std::shared_mutex> lock(mutex);
-    return realSleepEx(dwMilliseconds / SpeedFactor(), bAlertable);
+    return realSleepEx(SP_ScaleSleepDuration(dwMilliseconds), bAlertable);
 }
 
 UINT_PTR WINAPI DetourSetTimer(HWND      hWnd,
@@ -643,6 +893,11 @@ static std::atomic<bool> shouldUpdateTimeGetTime = false;
 
 DWORD WINAPI DetourTimeGetTime(VOID)
 {
+    void* caller = _ReturnAddress();
+    if (SP_IsAudioModuleAddress(caller))
+    {
+        return realTimeGetTime();
+    }
     std::shared_lock<std::shared_mutex> lock(mutex);
     if (pre_factor != SpeedFactor())
     {
@@ -668,8 +923,13 @@ MMRESULT WINAPI DetourTimeSetEvent(UINT           uDelay,
                                    DWORD_PTR      dwUser,
                                    UINT           fuEvent)
 {
+    void* caller = _ReturnAddress();
+    if (SP_IsAudioModuleAddress(caller))
+    {
+        return realTimeSetEvent(uDelay, uResolution, lpTimeProc, dwUser, fuEvent);
+    }
     return realTimeSetEvent(
-        uDelay / SpeedFactor(),
+        SP_ScaleTimeSetEventDelay(uDelay),
         uResolution,
         lpTimeProc,
         dwUser,
@@ -709,6 +969,11 @@ static DWORD prevcallDetourGetTickCount = 0;
 static std::atomic<bool> shouldUpdateGetTickCount = false;
 DWORD WINAPI DetourGetTickCount(VOID)
 {
+    void* caller = _ReturnAddress();
+    if (SP_IsAudioModuleAddress(caller))
+    {
+        return realGetTickCount();
+    }
     std::shared_lock<std::shared_mutex> lock(mutex);
     if (pre_factor != SpeedFactor())
     {
@@ -735,6 +1000,11 @@ static ULONGLONG prevcallDetourGetTickCount64 = 0;
 std::atomic<bool> shouldUpdateGetTickCount64 = false;
 ULONGLONG WINAPI DetourGetTickCount64(VOID)
 {
+    void* caller = _ReturnAddress();
+    if (SP_IsAudioModuleAddress(caller))
+    {
+        return realGetTickCount64();
+    }
     std::shared_lock<std::shared_mutex> lock(mutex);
     if (pre_factor != SpeedFactor())
     {
@@ -761,6 +1031,11 @@ static LARGE_INTEGER prevcallDetourQueryPerformanceCounter = { 0 };
 static std::atomic<bool> shouldUpdateQueryPerformanceCounter = false;
 BOOL WINAPI DetourQueryPerformanceCounter(LARGE_INTEGER* lpPerformanceCount)
 {
+    void* caller = _ReturnAddress();
+    if (SP_IsAudioModuleAddress(caller))
+    {
+        return realQueryPerformanceCounter(lpPerformanceCount);
+    }
     std::shared_lock<std::shared_mutex> lock(mutex);
     if (lpPerformanceCount == NULL)
     {
@@ -817,6 +1092,12 @@ static std::atomic<FILETIME> prevcallDetourGetSystemTimeAsFileTime({ 0 });
 static std::atomic<bool> shouldUpdateGetSystemTimeAsFileTime = false;
 VOID WINAPI DetourGetSystemTimeAsFileTime(LPFILETIME lpSystemTimeAsFileTime)
 {
+    void* caller = _ReturnAddress();
+    if (SP_IsAudioModuleAddress(caller))
+    {
+        realGetSystemTimeAsFileTime(lpSystemTimeAsFileTime);
+        return;
+    }
     std::shared_lock<std::shared_mutex> lock(mutex);
     if (lpSystemTimeAsFileTime == NULL)
     {
@@ -865,6 +1146,12 @@ static std::atomic<bool> shouldUpdateGetSystemTimePreciseAsFileTime = false;
 VOID WINAPI
 DetourGetSystemTimePreciseAsFileTime(LPFILETIME lpSystemTimeAsFileTime)
 {
+    void* caller = _ReturnAddress();
+    if (SP_IsAudioModuleAddress(caller))
+    {
+        realGetSystemTimePreciseAsFileTime(lpSystemTimeAsFileTime);
+        return;
+    }
     std::shared_lock<std::shared_mutex> lock(mutex);
     if (lpSystemTimeAsFileTime == NULL)
     {
@@ -915,6 +1202,12 @@ BOOL WINAPI DetourSetWaitableTimer(
     BOOL                 fResume
     )
 {
+    void* caller = _ReturnAddress();
+    if (SP_IsAudioModuleAddress(caller))
+    {
+        return realSetWaitableTimer(hTimer, lpDueTime, lPeriod, pfnCompletionRoutine,
+                                    lpArgToCompletionRoutine, fResume);
+    }
     if (lpDueTime == NULL)
     {
         return FALSE;
@@ -939,6 +1232,12 @@ BOOL WINAPI DetourSetWaitableTimerEx(
     ULONG                TolerableDelay
     )
 {
+    void* caller = _ReturnAddress();
+    if (SP_IsAudioModuleAddress(caller))
+    {
+        return realSetWaitableTimerEx(hTimer, lpDueTime, lPeriod, pfnCompletionRoutine,
+                                      lpArgToCompletionRoutine, WakeContext, TolerableDelay);
+    }
     if (lpDueTime == NULL)
     {
         return FALSE;
