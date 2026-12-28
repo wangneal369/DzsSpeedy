@@ -40,7 +40,7 @@
   <a href="https://github.com/wangneal369/DzsSpeedy/commits">
     <img src="https://img.shields.io/github/commit-activity/m/wangneal369/DzsSpeedy?style=for-the-badge" alt="커밋 활동">
   </a>
-  <img src="https://img.shields.io/badge/language-Rust%20%2F%20C%2B%2B%20%2F%20TypeScript-blue?style=for-the-badge">
+  <img src="https://img.shields.io/badge/language-Rust%20%2F%20C%2B%2B-blue?style=for-the-badge">
   <img src="https://img.shields.io/badge/License-GPLv3-green.svg?style=for-the-badge">
   <br/>
 </p>
@@ -57,9 +57,10 @@
 
 # 🚀 기능
 - 빠른 속도 조절
-- 현대적인 UI
-- x86 및 x64 플랫폼 프로세스 모두 지원
-- 커널 침투 없음 — Ring-3 레벨 후킹, 시스템 커널을 손상시키지 않음
+- Slint 네이티브 UI(순수 Rust, WebView2 없음)
+- 상주 브리지 프로세스가 없는 32비트 단일 프로세스 구조
+- 32비트(x86) Windows 게임 프로세스 전용 가속
+- 커널 침입 없이 Ring 3 후킹 사용
 
 
 # 💾 설치
@@ -80,13 +81,14 @@ dzsspeedy
 
 # 💻 시스템 요구 사항
 - OS: Windows 10 이상
-- 플랫폼: x86 (32비트) 및 x64 (64비트)
+- 본체: 네이티브 32비트 x86(`i686-pc-windows-msvc`)
+- 대상 프로세스: 32비트(x86)만 지원(64비트 프로세스 주입 미지원)
 
 
 # 📝 사용 방법
 1. DzsSpeedy 실행
 2. 속도를 조절할 대상 게임（두전신/DZS） 실행
-<img src="public/dzs-bg.png" width="50%">
+<img src="assets/dzs-bg.png" width="50%">
 
 3. 게임 프로세스를 선택하고 DzsSpeedy 인터페이스에서 속도 배율 조정
 <img src="https://github.com/user-attachments/assets/9cd56353-1906-44c5-ba29-b5b4d2db2b80" width="50%"/>
@@ -95,21 +97,26 @@ dzsspeedy
 
 <video src="https://github.com/user-attachments/assets/7c75e37d-bc7a-4639-89a0-a34a21676cba" width="70%"></video>
 
-# 🔧 작동 원리
+# 🔧 동작 원리 및 빌드
 
-사전 요구사항:
-- [Node.js](https://nodejs.org/) 18+
-- [Rust](https://www.rust-lang.org/)
+구조: 32비트 단일 프로세스 Rust + [Slint](https://slint.dev/) GUI + C++/MinHook `speedpatch32.dll`. Node.js, WebView2, 상주 브리지를 사용하지 않습니다.
+
+필수 구성 요소:
+- [Rust](https://www.rust-lang.org/) (`rustup target add i686-pc-windows-msvc`)
 - [CMake](https://cmake.org/)
-- [Visual Studio](https://visualstudio.microsoft.com/) (C++ 데스크톱 개발 워크로드 포함)
+- [Visual Studio 2022](https://visualstudio.microsoft.com/) (C++ 데스크톱 개발)
 
-빌드 명령어:
+빌드, 테스트, 로컬 서명:
 
-``` powershell
-npm run tauri dev
+```powershell
+cargo test -j 4 --target i686-pc-windows-msvc --workspace -- --test-threads=1
+cargo build --release -j 4 --target i686-pc-windows-msvc
+pwsh -File _tools/codesign/sign-speedpatch.ps1 -Dll target/i686-pc-windows-msvc/release/speedpatch32.dll
 ```
 
-DzsSpeedy는 다음 Windows 시스템 시간 함수를 후킹하여 게임 속도를 조정합니다:
+CI(`.github/workflows/build.yml`)는 포터블 ZIP(`DzsSpeedy.exe`와 서명된 `speedpatch32.dll`만 포함)과 루트 인증서 `dzsspeedy-root.cer`를 포함하는 WiX MSI(`DzsSpeedy.exe`, 서명된 `speedpatch32.dll`, `dzsspeedy-root.cer`)를 생성합니다.
+
+DzsSpeedy는 다음 Windows 시스템 시간 함수를 후킹하여 게임 속도를 조절합니다:
 
 | 함수 | 라이브러리 | 기능 |
 |----------|---------|---------|
@@ -141,10 +148,8 @@ DzsSpeedy는 다음 Windows 시스템 시간 함수를 후킹하여 게임 속�
 DzsSpeedy는 GPL v3 라이선스를 따릅니다.
 
 # 🙏 감사의 말
-DzsSpeedy는 다음 프로젝트의 소스 코드를 사용합니다. 오픈소스 커뮤니티에 감사드립니다! DzsSpeedy가 도움이 되셨다면 Star를 부탁드립니다!
-- [minhook](https://github.com/TsudaKageyu/minhook): API 후킹
-- [tauri](https://tauri.app/): GUI
-- [MUI](https://mui.com/): UI 컴포넌트 라이브러리
+- [minhook](https://github.com/TsudaKageyu/minhook): API 후킹용
+- [Slint](https://slint.dev/): GUI 프레임워크
 
 면책 조항: DzsSpeedy는 교육 및 연구 목적으로만 제공됩니다. 사용자는 본 소프트웨어 사용과 관련된 모든 위험과 책임을 부담합니다. 저자는 본 소프트웨어 사용으로 인해 발생하는 어떠한 손실이나 법적 책임에 대해서도 책임을 지지 않습니다.
 

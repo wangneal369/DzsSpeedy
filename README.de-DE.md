@@ -40,7 +40,7 @@
   <a href="https://github.com/wangneal369/DzsSpeedy/commits">
     <img src="https://img.shields.io/github/commit-activity/m/wangneal369/DzsSpeedy?style=for-the-badge" alt="Commit-Aktivität">
   </a>
-  <img src="https://img.shields.io/badge/language-Rust%20%2F%20C%2B%2B%20%2F%20TypeScript-blue?style=for-the-badge">
+  <img src="https://img.shields.io/badge/language-Rust%20%2F%20C%2B%2B-blue?style=for-the-badge">
   <img src="https://img.shields.io/badge/License-GPLv3-green.svg?style=for-the-badge">
   <br/>
 </p>
@@ -57,8 +57,9 @@
 
 # 🚀 Funktionen
 - Schnelle Geschwindigkeitsanpassung
-- Moderne Benutzeroberfläche
-- Unterstützt sowohl x86- als auch x64-Plattformprozesse
+- Native Slint-Oberfläche (reines Rust, ohne WebView2)
+- 32-Bit-Einzelprozess-Architektur ohne dauerhafte Bridge-Prozesse
+- Optimiert für 32-Bit- (x86-) Windows-Spielprozesse
 - Kein Kernel-Eingriff — Ring-3-Hooking, verändert den Systemkernel nicht
 
 
@@ -80,13 +81,14 @@ Besuchen Sie die [Releases-Seite](https://github.com/wangneal369/DzsSpeedy/relea
 
 # 💻 Systemanforderungen
 - OS: Windows 10 oder höher
-- Plattform: x86 (32-Bit) und x64 (64-Bit)
+- Programm: natives 32-Bit-x86 (`i686-pc-windows-msvc`)
+- Zielprozesse: nur 32-Bit- (x86-) Prozesse; keine 64-Bit-Injektion
 
 
 # 📝 Verwendung
 1. Starten Sie DzsSpeedy
 2. Führen Sie das Zielspiel（DZS · Dou Zhan Shen） aus, das beschleunigt werden soll
-<img src="public/dzs-bg.png" width="50%">
+<img src="assets/dzs-bg.png" width="50%">
 
 3. Wählen Sie den Spielprozess aus und passen Sie die Geschwindigkeit in der DzsSpeedy-Oberfläche an
 <img src="https://github.com/user-attachments/assets/9cd56353-1906-44c5-ba29-b5b4d2db2b80" width="50%"/>
@@ -95,19 +97,24 @@ Besuchen Sie die [Releases-Seite](https://github.com/wangneal369/DzsSpeedy/relea
 
 <video src="https://github.com/user-attachments/assets/7c75e37d-bc7a-4639-89a0-a34a21676cba" width="70%"></video>
 
-# 🔧 Technische Details
+# 🔧 Technische Details & Build
+
+Architektur: 32-Bit-Einzelprozess mit Rust, [Slint](https://slint.dev/) GUI und C++/MinHook `speedpatch32.dll` – ohne Node.js, WebView2 oder Hintergrund-Bridges.
 
 Voraussetzungen:
-- [Node.js](https://nodejs.org/) 18+
-- [Rust](https://www.rust-lang.org/)
+- [Rust](https://www.rust-lang.org/) (`rustup target add i686-pc-windows-msvc`)
 - [CMake](https://cmake.org/)
-- [Visual Studio](https://visualstudio.microsoft.com/) (mit C++-Desktopentwicklungskomponente)
+- [Visual Studio 2022](https://visualstudio.microsoft.com/) (C++-Desktopentwicklung)
 
-Build-Befehl:
+Build, Tests und lokale Signierung:
 
-``` powershell
-npm run tauri dev
+```powershell
+cargo test -j 4 --target i686-pc-windows-msvc --workspace -- --test-threads=1
+cargo build --release -j 4 --target i686-pc-windows-msvc
+pwsh -File _tools/codesign/sign-speedpatch.ps1 -Dll target/i686-pc-windows-msvc/release/speedpatch32.dll
 ```
+
+Die CI (`.github/workflows/build.yml`) erzeugt eine portable ZIP (`DzsSpeedy.exe` + signierte `speedpatch32.dll`) und ein WiX-MSI (`DzsSpeedy.exe`, signierte `speedpatch32.dll`, `dzsspeedy-root.cer` inkl. Root-Zertifikat-Installation).
 
 DzsSpeedy passt die Spielgeschwindigkeit durch Hooking der folgenden Windows-Zeitfunktionen an:
 
@@ -141,10 +148,8 @@ Bei Problemen oder Fragen können Sie uns wie folgt erreichen:
 DzsSpeedy ist unter der GPL v3 Lizenz lizenziert.
 
 # 🙏 Danksagungen
-DzsSpeedy verwendet Quellcode aus den folgenden Projekten. Dank an die Open-Source-Community! Wenn DzsSpeedy Ihnen hilft, geben Sie uns gerne einen Star!
 - [minhook](https://github.com/TsudaKageyu/minhook): Für API-Hooking
-- [tauri](https://tauri.app/): GUI
-- [MUI](https://mui.com/): UI-Komponentenbibliothek
+- [Slint](https://slint.dev/): GUI-Framework
 
 Haftungsausschluss: DzsSpeedy ist ausschließlich für Bildungs- und Forschungszwecke bestimmt. Die Nutzer übernehmen alle Risiken und Haftungen im Zusammenhang mit der Nutzung dieser Software. Der Autor ist nicht verantwortlich für Verluste oder rechtliche Haftung, die sich aus der Nutzung dieser Software ergeben.
 

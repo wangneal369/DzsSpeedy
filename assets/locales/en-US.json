@@ -1,0 +1,134 @@
+{
+  "tray": {
+    "show": "Show Window",
+    "hide": "Hide Window",
+    "quit": "Quit"
+  },
+  "app": {
+    "title": "DzsSpeedy",
+    "direct32": "x86 native",
+    "tabs": {
+      "speed": "Speed",
+      "settings": "Settings",
+      "about": "About"
+    }
+  },
+  "titleBar": {
+    "cpu": "CPU",
+    "ram": "RAM",
+    "bridgeOnline": "Online",
+    "bridgeOffline": "Offline"
+  },
+  "system": {
+    "detecting": "Detecting system…"
+  },
+  "errors": {
+    "setSpeed": "Could not set speed {{speed}}×: {{error}}",
+    "only32": "Only 32-bit processes are supported",
+    "injectPid": "Injection failed for PID {{pid}}: {{error}}",
+    "disablePid": "Failed to disable PID {{pid}}: {{error}}",
+    "openUrl": "Could not open link: {{error}}"
+  },
+  "speed": {
+    "title": "Speed Factor",
+    "slow": "SLOW",
+    "fast": "FAST",
+    "normal": "Normal",
+    "reset": "Reset",
+    "gears": "Gears"
+  },
+  "process": {
+    "title": "System Processes",
+    "search": "Search by name, PID, or window title…",
+    "pid": "PID",
+    "name": "Process Name",
+    "admin": "Elevated",
+    "arch": "Arch",
+    "memory": "Memory",
+    "enable": "Speed",
+    "loading": "Loading processes…",
+    "noResults": "No matching processes",
+    "injectFail": "Injection failed",
+    "enableFail": "Failed to enable speed",
+    "disableFail": "Failed to disable speed",
+    "statusFail": "Failed to query injection status",
+    "asura": "Asura",
+    "only32": "32-bit only",
+    "unsupported64": "x64 unsupported",
+    "statusNotInjected": "Not injected",
+    "statusInitializing": "Initializing…",
+    "statusEnabled": "Enabled",
+    "statusDisabled": "Disabled",
+    "statusFailedRetry": "Failed · Retry",
+    "lastErrorPrefix": "Last error:",
+    "detail": {
+      "title": "Process Detail",
+      "pid": "Process ID",
+      "name": "Process Name",
+      "arch": "Architecture",
+      "windowTitle": "Window Title",
+      "memory": "Memory Usage",
+      "exePath": "Executable Path",
+      "admin": "Administrator",
+      "standardUser": "Standard user",
+      "speedStatus": "Speed Status",
+      "injected": "Injection",
+      "statusInjected": "Injected",
+      "statusEnabled": "Speed Enabled",
+      "statusDisabled": "Speed Disabled",
+      "statusInitializing": "Initializing",
+      "statusFailed": "Injection Failed",
+      "statusNotInjected": "Not Injected",
+      "lastError": "Last Error",
+      "noSelection": "Select a process from the list to view details",
+      "yes": "Yes",
+      "no": "No",
+      "modules": "Loaded Modules",
+      "moduleName": "Module Name",
+      "modulePath": "Path",
+      "moduleBase": "Base Address",
+      "moduleSize": "Size",
+      "modulesCount": "{{count}} modules"
+    }
+  },
+  "shortcut": {
+    "notSet": "Not set",
+    "press": "Press shortcut"
+  },
+  "settings": {
+    "title": "Settings",
+    "subtitle": "Global hotkeys, startup, window behavior, and interface language.",
+    "loading": "Loading settings…",
+    "speedShortcuts": "Speed Shortcuts",
+    "shortcut": "Shortcut",
+    "step": "Step",
+    "increase": "Increase",
+    "decrease": "Decrease",
+    "reset": "Reset",
+    "gears": "Gear Presets",
+    "gear": "Gear",
+    "multiplier": "Multiplier",
+    "general": "General",
+    "autoStart": "Auto Start",
+    "alwaysOnTop": "Always on Top",
+    "language": "Language",
+    "capture": "Capture",
+    "clear": "Clear",
+    "registerSuccess": "Shortcut \"{{shortcut}}\" registered",
+    "registerFail": "Shortcut \"{{shortcut}}\" registration failed",
+    "registerConflict": "Shortcut \"{{shortcut}}\" is already in use",
+    "registerInvalid": "Unsupported shortcut",
+    "hotkeyUnavailable": "Global hotkeys are unavailable: {{error}}",
+    "autoStartFailed": "Could not update Auto Start: {{error}}",
+    "saveFailed": "Could not save settings: {{error}}",
+    "trayUnavailable": "System tray is unavailable: {{error}}"
+  },
+  "about": {
+    "title": "DzsSpeedy",
+    "description": "Open Source Game Speed Controller",
+    "author": "Author",
+    "license": "License",
+    "version": "Version",
+    "system": "System"
+  }
+}

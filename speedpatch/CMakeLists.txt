@@ -1,0 +1,64 @@
+cmake_minimum_required(VERSION 3.16)
+
+project(speedpatch LANGUAGES C CXX)
+
+set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+
+if(NOT CMAKE_SIZEOF_VOID_P EQUAL 4)
+    message(FATAL_ERROR "speedpatch only supports 32-bit (Win32) builds")
+endif()
+
+set(TARGET_NAME "speedpatch32")
+
+# MinHook 静态库
+add_library(minhook STATIC
+    ../third_party/minhook/src/buffer.c
+    ../third_party/minhook/src/buffer.h
+    ../third_party/minhook/src/hook.c
+    ../third_party/minhook/src/trampoline.c
+    ../third_party/minhook/src/trampoline.h
+    ../third_party/minhook/src/hde/hde32.c
+    ../third_party/minhook/src/hde/hde32.h
+    ../third_party/minhook/src/hde/hde64.c
+    ../third_party/minhook/src/hde/hde64.h
+    ../third_party/minhook/src/hde/pstdint.h
+    ../third_party/minhook/src/hde/table32.h
+    ../third_party/minhook/src/hde/table64.h
+)
+target_include_directories(minhook PUBLIC ../third_party/minhook/include)
+target_compile_definitions(minhook PRIVATE _CRT_SECURE_NO_WARNINGS)
+
+add_compile_definitions(UNICODE _UNICODE)
+
+# speedpatch DLL
+add_library(${TARGET_NAME} SHARED
+    speedpatch.cpp
+    speedpatch.h
+)
+
+target_link_libraries(${TARGET_NAME} PRIVATE minhook winmm)
+target_compile_definitions(${TARGET_NAME} PRIVATE SPEEDPATCH_LIBRARY _CRT_SECURE_NO_WARNINGS)
+if(MSVC)
+    target_compile_options(${TARGET_NAME} PRIVATE /EHsc)
+endif()
+if(MSVC)
+    target_link_options(${TARGET_NAME} PRIVATE
+        "/EXPORT:SP_HookProc=_SP_HookProc@12"
+        "/EXPORT:SP_Initialize=_SP_Initialize@4"
+        "/EXPORT:SP_Shutdown=_SP_Shutdown@4"
+    )
+endif()
+
+# shared section for factor
+set_target_properties(${TARGET_NAME} PROPERTIES
+    LINK_FLAGS "/SECTION:shared,RWS"
+)
+
+# install 目标 — cmake crate 需要
+include(GNUInstallDirs)
+install(TARGETS ${TARGET_NAME}
+    RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
+)

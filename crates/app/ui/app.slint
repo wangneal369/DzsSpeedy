@@ -1,0 +1,1789 @@
+import { ComboBox, ListView, ScrollView } from "std-widgets.slint";
+
+export struct AppText {
+    app-title: string,
+    app-direct32: string,
+    titlebar-cpu: string,
+    titlebar-ram: string,
+    tab-speed: string,
+    tab-settings: string,
+    tab-about: string,
+    system-detecting: string,
+    speed-step-down: string,
+    speed-step-up: string,
+    speed-reset-button: string,
+    speed-gears: string,
+    gear1-label: string,
+    gear2-label: string,
+    gear3-label: string,
+    gear4-label: string,
+    gear5-label: string,
+    process-title: string,
+    process-search: string,
+    process-asura: string,
+    process-only32: string,
+    process-unsupported64: string,
+    process-col-pid: string,
+    process-col-name: string,
+    process-col-arch: string,
+    process-col-enable: string,
+    process-loading: string,
+    process-no-results: string,
+    detail-no-selection: string,
+    detail-memory: string,
+    detail-exe-path: string,
+    detail-admin: string,
+    detail-speed-status: string,
+    detail-injected: string,
+    detail-last-error-prefix: string,
+    detail-modules: string,
+    detail-module-path: string,
+    detail-module-base: string,
+    detail-module-size: string,
+    settings-title: string,
+    settings-subtitle: string,
+    settings-speed-shortcuts: string,
+    settings-shortcut: string,
+    settings-step: string,
+    settings-increase: string,
+    settings-decrease: string,
+    settings-reset: string,
+    settings-gears: string,
+    settings-gear: string,
+    settings-multiplier: string,
+    settings-general: string,
+    settings-auto-start: string,
+    settings-always-on-top: string,
+    settings-language: string,
+    settings-capture: string,
+    settings-clear: string,
+    shortcut-not-set: string,
+    shortcut-press: string,
+    about-title: string,
+    about-description: string,
+    about-author: string,
+    about-license: string,
+    about-version: string,
+    about-system: string,
+}
+
+export struct ProcessRow {
+    pid: int,
+    name: string,
+    window-title: string,
+    arch: string,
+    icon: image,
+    state: string,
+    status-text: string,
+    status-color: color,
+    checked: bool,
+    can-toggle: bool,
+    can-retry: bool,
+}
+
+export struct ModuleRow {
+    name: string,
+    path: string,
+    base: string,
+    size: string,
+}
+
+component GoldButton inherits Rectangle {
+    in property <string> label;
+    in property <bool> active: false;
+    in property <bool> primary: false;
+    in property <bool> compact: false;
+    callback clicked();
+
+    height: root.compact ? 24px : 28px;
+    min-width: 30px;
+    border-radius: 4px;
+    border-width: 1px;
+    border-color: root.active || root.primary ? #c9a96e : #3b3127;
+    background: touch.pressed ? #34271c : (root.primary ? #c9a96e : (root.active ? #2c2117 : (touch.has-hover ? #251e18 : #1c1814)));
+
+    Text {
+        text: root.label;
+        color: root.primary ? #181412 : #e6dcc8;
+        font-size: root.compact ? 11px : 12px;
+        font-weight: root.active || root.primary ? 600 : 400;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+component NavButton inherits Rectangle {
+    in property <string> glyph;
+    in property <string> label;
+    in property <bool> active: false;
+    callback clicked();
+
+    height: 58px;
+    border-radius: 5px;
+    background: touch.has-hover && !root.active ? #211b16 : (root.active ? #2a2119 : transparent);
+
+    Rectangle {
+        x: 0;
+        y: 13px;
+        width: 3px;
+        height: 32px;
+        border-radius: 2px;
+        background: root.active ? #c9a96e : transparent;
+    }
+
+    VerticalLayout {
+        padding-top: 8px;
+        spacing: 2px;
+        Text {
+            text: root.glyph;
+            color: root.active ? #c9a96e : #a8987a;
+            font-size: 17px;
+            horizontal-alignment: center;
+        }
+        Text {
+            text: root.label;
+            color: root.active ? #e6dcc8 : #a8987a;
+            font-size: 11px;
+            font-weight: root.active ? 600 : 400;
+            horizontal-alignment: center;
+        }
+    }
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+component WindowButton inherits Rectangle {
+    in property <string> glyph;
+    in property <bool> danger: false;
+    callback clicked();
+
+    width: 46px;
+    height: 48px;
+    background: touch.has-hover ? (root.danger ? #b3261e : #2b231d) : transparent;
+
+    Text {
+        text: root.glyph;
+        color: touch.has-hover && root.danger ? white : #d8c9ad;
+        font-size: 15px;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+component ToggleSwitch inherits Rectangle {
+    in property <bool> checked: false;
+    in property <bool> interactive: true;
+    callback toggled();
+
+    width: 36px;
+    height: 20px;
+    border-radius: 10px;
+    border-width: 1px;
+    border-color: !root.interactive ? #352f29 : (root.checked ? #d4b77e : #594d3f);
+    background: !root.interactive ? #26221e : (root.checked ? #c9a96e : #3a332b);
+
+    Rectangle {
+        x: root.checked ? root.width - 17px : 3px;
+        y: 3px;
+        width: 12px;
+        height: 12px;
+        border-radius: 6px;
+        background: !root.interactive ? #766d62 : (root.checked ? #181412 : #c8b89b);
+        animate x { duration: 100ms; }
+    }
+
+    TouchArea {
+        enabled: root.interactive;
+        mouse-cursor: pointer;
+        clicked => { root.toggled(); }
+    }
+}
+
+component SearchInput inherits Rectangle {
+    in-out property <string> text;
+    in property <string> placeholder;
+    callback edited(string);
+
+    height: 31px;
+    border-radius: 4px;
+    border-width: 1px;
+    border-color: input.has-focus ? #c9a96e : #3b3229;
+    background: #0e0c0a;
+
+    if root.text == "" : Text {
+        x: 10px;
+        y: 0;
+        width: parent.width - 20px;
+        height: parent.height;
+        text: root.placeholder;
+        color: #786c5c;
+        font-size: 12px;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+
+    input := TextInput {
+        x: 10px;
+        y: 0;
+        width: parent.width - 20px;
+        height: parent.height;
+        text <=> root.text;
+        color: #e6dcc8;
+        selection-background-color: #8b1a1a;
+        selection-foreground-color: white;
+        font-size: 12px;
+        vertical-alignment: center;
+        single-line: true;
+        edited => { root.edited(root.text); }
+    }
+}
+
+component ShortcutCapture inherits Rectangle {
+    in property <string> value;
+    in property <string> not-set-label;
+    in property <string> placeholder;
+    in property <string> capture-label;
+    in property <string> clear-label;
+    in property <int> action;
+    callback captured(int, string, bool, bool, bool, bool) -> bool;
+    callback cleared(int);
+
+    height: 32px;
+    border-radius: 4px;
+
+    HorizontalLayout {
+        spacing: 6px;
+
+        Rectangle {
+            horizontal-stretch: 1;
+            height: 30px;
+            border-radius: 4px;
+            border-width: 1px;
+            border-color: shortcut-input.has-focus ? #c9a96e : #3b3229;
+            background: #0e0c0a;
+
+            shortcut-input := TextInput {
+                x: 8px;
+                y: 2px;
+                width: parent.width - 16px;
+                height: parent.height - 4px;
+                text: shortcut-input.has-focus
+                    ? root.placeholder
+                    : (root.value == "" ? root.not-set-label : root.value);
+                read-only: true;
+                color: shortcut-input.has-focus
+                    ? #a8987a
+                    : (root.value == "" ? #786c5c : #e6dcc8);
+                selection-background-color: #8b1a1a;
+                selection-foreground-color: white;
+                font-size: 11px;
+                vertical-alignment: center;
+                single-line: true;
+                key-pressed(event) => {
+                    if (root.captured(
+                        root.action,
+                        event.text,
+                        event.modifiers.control,
+                        event.modifiers.shift,
+                        event.modifiers.alt,
+                        event.modifiers.meta
+                    )) {
+                        shortcut-input.clear-focus();
+                    }
+                    return accept;
+                }
+            }
+        }
+
+        GoldButton {
+            width: 64px;
+            compact: true;
+            label: root.capture-label;
+            clicked => {
+                shortcut-input.focus();
+            }
+        }
+
+        GoldButton {
+            width: 52px;
+            compact: true;
+            label: root.clear-label;
+            clicked => { root.cleared(root.action); }
+        }
+    }
+}
+
+component SpeedSlider inherits Rectangle {
+    in-out property <float> value: 0;
+    callback changed(int);
+
+    height: 30px;
+    property <float> ratio: clamp((root.value + 999) / 1998, 0, 1);
+
+    track := Rectangle {
+        x: 9px;
+        y: 13px;
+        width: parent.width - 18px;
+        height: 4px;
+        border-radius: 2px;
+        background: #342d26;
+    }
+
+    Rectangle {
+        x: 9px;
+        y: 13px;
+        width: max(0px, track.width * root.ratio);
+        height: 4px;
+        border-radius: 2px;
+        background: #c9a96e;
+    }
+
+    Rectangle {
+        x: 9px + track.width * root.ratio - 6px;
+        y: 8px;
+        width: 14px;
+        height: 14px;
+        border-radius: 7px;
+        border-width: 2px;
+        border-color: #f0dfb7;
+        background: #c9a96e;
+    }
+
+    TouchArea {
+        width: 100%;
+        height: 100%;
+        mouse-cursor: pointer;
+        pointer-event(event) => {
+            if (event.button == PointerEventButton.left && (event.kind == PointerEventKind.down || event.kind == PointerEventKind.move)) {
+                root.set-from-x(self.mouse-x);
+            }
+        }
+        moved => { root.set-from-x(self.mouse-x); }
+    }
+
+    public function set-from-x(pointer-x: length) {
+        let usable = max(1px, root.width - 18px);
+        let position = clamp(pointer-x - 9px, 0px, usable);
+        let next = round(-999 + (position / usable) * 1998);
+        if (next != round(root.value)) {
+            root.value = next;
+            root.changed(next);
+        }
+    }
+}
+
+component DetailLine inherits Rectangle {
+    in property <string> label;
+    in property <string> value;
+    in property <color> value-color: #e6dcc8;
+
+    height: 22px;
+    HorizontalLayout {
+        spacing: 8px;
+        Text {
+            width: 62px;
+            text: root.label;
+            color: #a8987a;
+            font-size: 11px;
+            vertical-alignment: center;
+        }
+        Text {
+            horizontal-stretch: 1;
+            text: root.value;
+            color: root.value-color;
+            font-size: 11px;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+    }
+}
+
+component ResizeStrip inherits TouchArea {
+    in property <MouseCursor> cursor: default;
+    callback triggered();
+
+    mouse-cursor: root.cursor;
+    pointer-event(event) => {
+        if (event.button == PointerEventButton.left && event.kind == PointerEventKind.down) {
+            root.triggered();
+        }
+    }
+}
+export component AppWindow inherits Window {
+    title: root.text.app-title;
+    always-on-top: root.settings-always-on-top;
+    preferred-width: 960px;
+    preferred-height: 640px;
+    min-width: 480px;
+    min-height: 360px;
+    no-frame: true;
+    resize-border-width: 0px;
+    background: #0a0a0a;
+    default-font-family: "Microsoft YaHei";
+    default-font-size: 13px;
+    default-font-weight: 400;
+
+    in property <AppText> text;
+    in-out property <int> current-page: 0;
+    in-out property <float> slider-value: 0;
+    in-out property <string> search-text: "";
+    in property <string> speed-text: "1.00×";
+    in property <string> speed-status: "";
+    in property <color> speed-color: #c9a96e;
+    in property <string> error-message: "";
+    in property <string> app-version: "";
+    out property <bool> window-maximized: root.maximized;
+
+    in property <string> os-version: root.text.system-detecting;
+    in property <string> cpu-text: "--";
+    in property <string> ram-text: "--";
+    in property <string> gpu-text: "GPU --";
+
+    in property <bool> asura-active: false;
+    in property <bool> only-32-bit: false;
+    in property <string> process-count-text: "0 / 0";
+    in property <bool> loading-processes: true;
+    in property <[ProcessRow]> processes;
+    in property <int> selected-pid: -1;
+
+    in property <bool> has-selection: false;
+    in property <image> detail-icon;
+    in property <string> detail-name: "";
+    in property <int> detail-pid: 0;
+    in property <string> detail-arch: "";
+    in property <string> detail-memory: "—";
+    in property <string> detail-path: "—";
+    in property <string> detail-admin-text: "";
+    in property <color> detail-admin-color: #a8987a;
+    in property <string> detail-state-text: "";
+    in property <color> detail-state-color: #a8987a;
+    in property <string> detail-injected-text: "";
+    in property <string> detail-error: "";
+    in property <string> modules-count-text: "";
+    in property <string> module-sort-label: "";
+    in property <[ModuleRow]> module-rows;
+
+    in property <string> increase-shortcut: "";
+    in property <string> decrease-shortcut: "";
+    in property <string> reset-shortcut: "";
+    in property <string> gear1-shortcut: "";
+    in property <string> gear2-shortcut: "";
+    in property <string> gear3-shortcut: "";
+    in property <string> gear4-shortcut: "";
+    in property <string> gear5-shortcut: "";
+    in property <string> increase-step-text: "0.5";
+    in property <string> decrease-step-text: "0.5";
+    in property <string> gear1-speed-text: "1.0×";
+    in property <string> gear2-speed-text: "2.0×";
+    in property <string> gear3-speed-text: "5.0×";
+    in property <string> gear4-speed-text: "10×";
+    in property <string> gear5-speed-text: "100×";
+    in property <bool> settings-auto-start: false;
+    in property <bool> settings-always-on-top: false;
+    in-out property <int> language-index: 0;
+    in property <string> notice-message: "";
+    in property <bool> notice-is-error: false;
+
+    callback page-changed(int);
+    callback speed-slider-changed(int);
+    callback speed-step-requested(int);
+    callback speed-reset-requested();
+    callback preset-requested(int);
+    callback search-edited(string);
+    callback asura-toggled();
+    callback only-32-bit-toggled();
+    callback process-selected(int);
+    callback target-toggle-requested(int);
+    callback target-retry-requested(int);
+    callback module-sort-requested();
+    callback minimize-requested();
+    callback maximize-requested();
+    callback close-window-requested();
+    callback open-github-requested();
+    callback shortcut-captured(int, string, bool, bool, bool, bool) -> bool;
+    callback shortcut-cleared(int);
+    callback speed-step-adjusted(int, bool);
+    callback gear-speed-adjusted(int, bool);
+    callback auto-start-toggled();
+    callback always-on-top-toggled();
+    callback language-selected(int);
+    callback resize-border-requested(string);
+
+    VerticalLayout {
+        spacing: 0px;
+
+        Rectangle {
+            height: 48px;
+            background: #181412;
+
+            WindowMoveArea {
+                HorizontalLayout {
+                    padding-left: 14px;
+                    padding-right: 0px;
+                    spacing: 8px;
+
+                    Text {
+                        text: "◆";
+                        color: #c9a96e;
+                        font-size: 14px;
+                        vertical-alignment: center;
+                    }
+                    Text {
+                        text: "DzsSpeedy";
+                        color: #e6dcc8;
+                        font-size: 13px;
+                        font-weight: 600;
+                        vertical-alignment: center;
+                    }
+                    Text {
+                        horizontal-stretch: 1;
+                        text: root.os-version;
+                        color: #a8987a;
+                        font-size: 11px;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+                    Rectangle {
+                        width: 56px;
+                        height: 22px;
+                        border-radius: 11px;
+                        background: #221d19;
+                        Text {
+                            text: root.text.titlebar-cpu + " " + root.cpu-text;
+                            color: #d0b17a;
+                            font-size: 10px;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                    }
+                    Rectangle {
+                        width: 56px;
+                        height: 22px;
+                        border-radius: 11px;
+                        background: #221d19;
+                        Text {
+                            text: root.text.titlebar-ram + " " + root.ram-text;
+                            color: #d0b17a;
+                            font-size: 10px;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                    }
+                    Rectangle {
+                        width: 86px;
+                        height: 22px;
+                        border-radius: 11px;
+                        background: #221d19;
+                        Text {
+                            text: root.gpu-text;
+                            color: #d0b17a;
+                            font-size: 10px;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                            overflow: elide;
+                        }
+                    }
+                    WindowButton {
+                        glyph: "—";
+                        clicked => { root.minimize-requested(); }
+                    }
+                    WindowButton {
+                        glyph: "□";
+                        clicked => { root.maximize-requested(); }
+                    }
+                    WindowButton {
+                        glyph: "×";
+                        danger: true;
+                        clicked => { root.close-window-requested(); }
+                    }
+                }
+            }
+
+            Rectangle {
+                y: parent.height - 1px;
+                width: 100%;
+                height: 1px;
+                background: rgba(201, 169, 110, 0.18);
+            }
+        }
+
+        HorizontalLayout {
+            spacing: 0px;
+
+            Rectangle {
+                width: 88px;
+                background: #181412;
+
+                VerticalLayout {
+                    padding-left: 8px;
+                    padding-right: 8px;
+                    padding-top: 10px;
+                    padding-bottom: 10px;
+                    spacing: 6px;
+
+                    NavButton {
+                        glyph: "»";
+                        label: root.text.tab-speed;
+                        active: root.current-page == 0;
+                        clicked => { root.page-changed(0); }
+                    }
+                    NavButton {
+                        glyph: "⚙";
+                        label: root.text.tab-settings;
+                        active: root.current-page == 1;
+                        clicked => { root.page-changed(1); }
+                    }
+                    NavButton {
+                        glyph: "i";
+                        label: root.text.tab-about;
+                        active: root.current-page == 2;
+                        clicked => { root.page-changed(2); }
+                    }
+                    Rectangle {
+                        vertical-stretch: 1;
+                    }
+                    Rectangle {
+                        height: 22px;
+                        border-radius: 11px;
+                        background: #221d19;
+                        Text {
+                            text: root.text.app-direct32;
+                            color: #a8987a;
+                            font-size: 10px;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                    }
+                }
+
+                Rectangle {
+                    x: parent.width - 1px;
+                    width: 1px;
+                    height: 100%;
+                    background: rgba(201, 169, 110, 0.18);
+                }
+            }
+
+            Rectangle {
+                horizontal-stretch: 1;
+                background: #0a0a0a;
+                clip: true;
+
+                if root.current-page == 0 : Rectangle {
+                    x: 0;
+                    y: 0;
+                    width: 100%;
+                    height: 100%;
+                    background: #0a0a0a;
+
+                    VerticalLayout {
+                        padding: 12px;
+                        spacing: 10px;
+
+                        Rectangle {
+                            horizontal-stretch: 1;
+                            height: 146px;
+                            border-radius: 7px;
+                            border-width: 1px;
+                            border-color: #30271f;
+                            background: #181412;
+
+                            VerticalLayout {
+                                padding-left: 14px;
+                                padding-right: 14px;
+                                padding-top: 10px;
+                                padding-bottom: 10px;
+                                spacing: 6px;
+
+                                HorizontalLayout {
+                                    spacing: 8px;
+
+                                    Text {
+                                        text: root.speed-text;
+                                        color: root.speed-color;
+                                        font-family: "Consolas";
+                                        font-size: 31px;
+                                        font-weight: 700;
+                                        vertical-alignment: center;
+                                    }
+                                    Rectangle {
+                                        width: 48px;
+                                        height: 22px;
+                                        border-radius: 11px;
+                                        background: #201b17;
+                                        Text {
+                                            text: root.speed-status;
+                                            color: root.speed-color;
+                                            font-size: 10px;
+                                            font-weight: 600;
+                                            horizontal-alignment: center;
+                                            vertical-alignment: center;
+                                        }
+                                    }
+                                    Rectangle {
+                                        horizontal-stretch: 1;
+                                    }
+                                    GoldButton {
+                                        label: root.text.speed-step-down;
+                                        clicked => { root.speed-step-requested(-1); }
+                                    }
+                                    GoldButton {
+                                        label: root.text.speed-step-up;
+                                        clicked => { root.speed-step-requested(1); }
+                                    }
+                                    GoldButton {
+                                        label: root.text.speed-reset-button;
+                                        clicked => { root.speed-reset-requested(); }
+                                    }
+                                }
+
+                                SpeedSlider {
+                                    value <=> root.slider-value;
+                                    changed(value) => { root.speed-slider-changed(value); }
+                                }
+
+                                HorizontalLayout {
+                                    spacing: 6px;
+                                    Text {
+                                        text: root.text.speed-gears;
+                                        color: #a8987a;
+                                        font-size: 11px;
+                                        vertical-alignment: center;
+                                    }
+                                    GoldButton {
+                                        label: root.text.gear1-label;
+                                        compact: true;
+                                        clicked => { root.preset-requested(0); }
+                                    }
+                                    GoldButton {
+                                        label: root.text.gear2-label;
+                                        compact: true;
+                                        clicked => { root.preset-requested(1); }
+                                    }
+                                    GoldButton {
+                                        label: root.text.gear3-label;
+                                        compact: true;
+                                        clicked => { root.preset-requested(2); }
+                                    }
+                                    GoldButton {
+                                        label: root.text.gear4-label;
+                                        compact: true;
+                                        clicked => { root.preset-requested(3); }
+                                    }
+                                    GoldButton {
+                                        label: root.text.gear5-label;
+                                        compact: true;
+                                        clicked => { root.preset-requested(4); }
+                                    }
+                                    Rectangle {
+                                        horizontal-stretch: 1;
+                                    }
+                                    Text {
+                                        text: "0.001× — 1000×";
+                                        color: #786c5c;
+                                        font-size: 10px;
+                                        vertical-alignment: center;
+                                    }
+                                }
+                            }
+                        }
+
+                        if root.error-message != "" : Rectangle {
+                            horizontal-stretch: 1;
+                            height: 28px;
+                            border-radius: 4px;
+                            border-width: 1px;
+                            border-color: #8b1a1a;
+                            background: #2a1212;
+                            Text {
+                                x: 10px;
+                                width: parent.width - 20px;
+                                height: parent.height;
+                                text: root.error-message;
+                                color: #edb5aa;
+                                font-size: 11px;
+                                vertical-alignment: center;
+                                overflow: elide;
+                            }
+                        }
+
+                        Rectangle {
+                            horizontal-stretch: 1;
+                            vertical-stretch: 1;
+                            background: transparent;
+                            clip: true;
+
+                            Rectangle {
+                                x: 0;
+                                y: 0;
+                                width: parent.width * 0.62;
+                                height: parent.height;
+                                background: #0e0c0a;
+                                border-radius: 6px;
+                                clip: true;
+
+                                VerticalLayout {
+                                    padding: 9px;
+                                    spacing: 6px;
+
+                                    HorizontalLayout {
+                                        height: 26px;
+                                        Text {
+                                            text: root.text.process-title;
+                                            color: #e6dcc8;
+                                            font-size: 13px;
+                                            font-weight: 600;
+                                            vertical-alignment: center;
+                                        }
+                                        Rectangle {
+                                            horizontal-stretch: 1;
+                                        }
+                                        Text {
+                                            text: root.process-count-text;
+                                            color: #a8987a;
+                                            font-size: 11px;
+                                            vertical-alignment: center;
+                                        }
+                                    }
+
+                                    SearchInput {
+                                        text <=> root.search-text;
+                                        placeholder: root.text.process-search;
+                                        edited(text) => { root.search-edited(text); }
+                                    }
+
+                                    HorizontalLayout {
+                                        height: 24px;
+                                        spacing: 6px;
+                                        GoldButton {
+                                            label: root.text.process-asura;
+                                            compact: true;
+                                            active: root.asura-active;
+                                            clicked => { root.asura-toggled(); }
+                                        }
+                                        GoldButton {
+                                            label: root.text.process-only32;
+                                            compact: true;
+                                            active: root.only-32-bit;
+                                            clicked => { root.only-32-bit-toggled(); }
+                                        }
+                                        Rectangle {
+                                            horizontal-stretch: 1;
+                                        }
+                                    }
+
+                                    HorizontalLayout {
+                                        height: 22px;
+                                        padding-left: 8px;
+                                        padding-right: 6px;
+                                        spacing: 6px;
+                                        Text {
+                                            width: 44px;
+                                            text: root.text.process-col-pid;
+                                            color: #786c5c;
+                                            font-size: 10px;
+                                        }
+                                        Text {
+                                            horizontal-stretch: 1;
+                                            text: root.text.process-col-name;
+                                            color: #786c5c;
+                                            font-size: 10px;
+                                        }
+                                        Text {
+                                            width: 34px;
+                                            text: root.text.process-col-arch;
+                                            color: #786c5c;
+                                            font-size: 10px;
+                                            horizontal-alignment: center;
+                                        }
+                                        Text {
+                                            width: 104px;
+                                            text: root.text.process-col-enable;
+                                            color: #786c5c;
+                                            font-size: 10px;
+                                            horizontal-alignment: center;
+                                        }
+                                    }
+
+                                    ListView {
+                                        vertical-stretch: 1;
+
+                                        for row in root.processes : Rectangle {
+                                            height: 46px;
+                                            background: row.pid == root.selected-pid ? #272019 : #100e0c;
+
+                                            TouchArea {
+                                                clicked => { root.process-selected(row.pid); }
+                                            }
+
+                                            HorizontalLayout {
+                                                padding-left: 8px;
+                                                padding-right: 6px;
+                                                spacing: 6px;
+
+                                                Text {
+                                                    width: 44px;
+                                                    text: row.pid;
+                                                    color: #a8987a;
+                                                    font-size: 11px;
+                                                    vertical-alignment: center;
+                                                }
+                                                Rectangle {
+                                                    width: 24px;
+                                                    height: 24px;
+                                                    border-radius: 4px;
+                                                    background: #30261d;
+                                                    Image {
+                                                        x: 1px;
+                                                        y: 1px;
+                                                        width: 22px;
+                                                        height: 22px;
+                                                        source: row.icon;
+                                                    }
+                                                }
+                                                VerticalLayout {
+                                                    horizontal-stretch: 1;
+                                                    spacing: 0px;
+                                                    alignment: center;
+                                                    Text {
+                                                        text: row.name;
+                                                        color: #e6dcc8;
+                                                        font-size: 12px;
+                                                        overflow: elide;
+                                                    }
+                                                    Text {
+                                                        visible: row.window-title != "";
+                                                        text: row.window-title;
+                                                        color: #8e806c;
+                                                        font-size: 10px;
+                                                        overflow: elide;
+                                                    }
+                                                }
+                                                Rectangle {
+                                                    width: 34px;
+                                                    height: 20px;
+                                                    border-radius: 3px;
+                                                    background: row.arch == "x86" ? #2c241c : #391c1b;
+                                                    Text {
+                                                        text: row.arch;
+                                                        color: row.arch == "x86" ? #c9a96e : #d99086;
+                                                        font-size: 9px;
+                                                        font-weight: 600;
+                                                        horizontal-alignment: center;
+                                                        vertical-alignment: center;
+                                                    }
+                                                }
+                                                if row.arch == "x86" : Rectangle {
+                                                    width: 104px;
+                                                    height: 38px;
+                                                    background: transparent;
+                                                    HorizontalLayout {
+                                                        spacing: 5px;
+                                                        cross-axis-alignment: center;
+                                                        ToggleSwitch {
+                                                            checked: row.checked;
+                                                            interactive: row.can-toggle;
+                                                            toggled => { root.target-toggle-requested(row.pid); }
+                                                        }
+                                                        Rectangle {
+                                                            horizontal-stretch: 1;
+                                                            height: 24px;
+                                                            background: transparent;
+                                                            Text {
+                                                                text: row.status-text;
+                                                                color: row.status-color;
+                                                                font-size: 10px;
+                                                                vertical-alignment: center;
+                                                                horizontal-alignment: center;
+                                                                overflow: elide;
+                                                            }
+                                                            TouchArea {
+                                                                enabled: row.can-retry;
+                                                                clicked => { root.target-retry-requested(row.pid); }
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                                if row.arch != "x86" : Rectangle {
+                                                    width: 104px;
+                                                    height: 38px;
+                                                    background: transparent;
+                                                    HorizontalLayout {
+                                                        spacing: 5px;
+                                                        cross-axis-alignment: center;
+                                                        ToggleSwitch {
+                                                            checked: false;
+                                                            interactive: false;
+                                                        }
+                                                        Text {
+                                                            horizontal-stretch: 1;
+                                                            text: root.text.process-unsupported64;
+                                                            color: #bd786f;
+                                                            font-size: 9px;
+                                                            vertical-alignment: center;
+                                                            horizontal-alignment: center;
+                                                            overflow: elide;
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    if root.processes.length == 0 : Text {
+                                        vertical-stretch: 1;
+                                        text: root.loading-processes ? root.text.process-loading : root.text.process-no-results;
+                                        color: #786c5c;
+                                        font-size: 12px;
+                                        horizontal-alignment: center;
+                                        vertical-alignment: center;
+                                    }
+                                }
+                            }
+
+                            Rectangle {
+                                x: parent.width * 0.62;
+                                width: 1px;
+                                height: parent.height;
+                                background: rgba(201, 169, 110, 0.18);
+                            }
+
+                            Rectangle {
+                                x: parent.width * 0.62 + 1px;
+                                y: 0;
+                                width: parent.width * 0.38 - 1px;
+                                height: parent.height;
+                                background: #181412;
+                                border-radius: 6px;
+                                clip: true;
+
+                                if !root.has-selection : Text {
+                                    x: 16px;
+                                    y: 0;
+                                    width: parent.width - 32px;
+                                    height: parent.height;
+                                    text: root.text.detail-no-selection;
+                                    color: #786c5c;
+                                    font-size: 12px;
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
+                                    wrap: word-wrap;
+                                }
+
+                                if root.has-selection : VerticalLayout {
+                                    padding: 10px;
+                                    spacing: 5px;
+
+                                    HorizontalLayout {
+                                        height: 42px;
+                                        spacing: 8px;
+
+                                        Rectangle {
+                                            width: 40px;
+                                            height: 40px;
+                                            border-radius: 5px;
+                                            background: #30261d;
+                                            Image {
+                                                x: 3px;
+                                                y: 3px;
+                                                width: 34px;
+                                                height: 34px;
+                                                source: root.detail-icon;
+                                            }
+                                        }
+                                        VerticalLayout {
+                                            horizontal-stretch: 1;
+                                            alignment: center;
+                                            Text {
+                                                text: root.detail-name;
+                                                color: #e6dcc8;
+                                                font-size: 13px;
+                                                font-weight: 600;
+                                                overflow: elide;
+                                            }
+                                            Text {
+                                                text: "PID " + root.detail-pid;
+                                                color: #a8987a;
+                                                font-size: 11px;
+                                            }
+                                        }
+                                        Rectangle {
+                                            width: 38px;
+                                            height: 22px;
+                                            border-radius: 4px;
+                                            background: root.detail-arch == "x86" ? #2c241c : #391c1b;
+                                            Text {
+                                                text: root.detail-arch;
+                                                color: root.detail-arch == "x86" ? #c9a96e : #d99086;
+                                                font-size: 10px;
+                                                font-weight: 600;
+                                                horizontal-alignment: center;
+                                                vertical-alignment: center;
+                                            }
+                                        }
+                                    }
+
+                                    Rectangle {
+                                        height: 1px;
+                                        background: rgba(201, 169, 110, 0.18);
+                                    }
+
+                                    DetailLine { label: root.text.detail-memory; value: root.detail-memory; }
+                                    DetailLine { label: root.text.detail-exe-path; value: root.detail-path; }
+                                    DetailLine {
+                                        label: root.text.detail-admin;
+                                        value: root.detail-admin-text;
+                                        value-color: root.detail-admin-color;
+                                    }
+                                    DetailLine {
+                                        label: root.text.detail-speed-status;
+                                        value: root.detail-state-text;
+                                        value-color: root.detail-state-color;
+                                    }
+                                    DetailLine { label: root.text.detail-injected; value: root.detail-injected-text; }
+
+                                    if root.detail-error != "" : Text {
+                                        text: root.text.detail-last-error-prefix + root.detail-error;
+                                        color: #df8f83;
+                                        font-size: 10px;
+                                        wrap: word-wrap;
+                                        max-height: 48px;
+                                        overflow: elide;
+                                    }
+
+                                    Rectangle {
+                                        height: 1px;
+                                        background: rgba(201, 169, 110, 0.18);
+                                    }
+
+                                    Rectangle {
+                                        height: 27px;
+                                        border-radius: 4px;
+                                        background: #211b16;
+                                        HorizontalLayout {
+                                            padding-left: 8px;
+                                            padding-right: 4px;
+                                            Text {
+                                                horizontal-stretch: 1;
+                                                text: root.modules-count-text;
+                                                color: #c9a96e;
+                                                font-size: 11px;
+                                                font-weight: 600;
+                                                vertical-alignment: center;
+                                            }
+                                        }
+                                    }
+
+                                    HorizontalLayout {
+                                        height: 20px;
+                                        padding-left: 7px;
+                                        padding-right: 7px;
+                                        spacing: 4px;
+                                        Rectangle {
+                                            horizontal-stretch: 1.1;
+                                            height: 20px;
+                                            background: module-sort-touch.has-hover ? #211b16 : transparent;
+                                            Text {
+                                                x: 2px;
+                                                width: parent.width - 4px;
+                                                height: parent.height;
+                                                text: root.module-sort-label;
+                                                color: module-sort-touch.has-hover ? #c9a96e : #786c5c;
+                                                font-size: 9px;
+                                                vertical-alignment: center;
+                                                overflow: elide;
+                                            }
+                                            module-sort-touch := TouchArea {
+                                                mouse-cursor: pointer;
+                                                clicked => { root.module-sort-requested(); }
+                                            }
+                                        }
+                                        Text {
+                                            horizontal-stretch: 1.5;
+                                            text: root.text.detail-module-path;
+                                            color: #786c5c;
+                                            font-size: 9px;
+                                        }
+                                        Text {
+                                            width: 60px;
+                                            text: root.text.detail-module-base;
+                                            color: #786c5c;
+                                            font-size: 9px;
+                                        }
+                                        Text {
+                                            width: 42px;
+                                            text: root.text.detail-module-size;
+                                            color: #786c5c;
+                                            font-size: 9px;
+                                            horizontal-alignment: right;
+                                        }
+                                    }
+
+                                    ListView {
+                                        vertical-stretch: 1;
+
+                                        for module in root.module-rows : Rectangle {
+                                            height: 24px;
+                                            background: #110f0d;
+                                            HorizontalLayout {
+                                                padding-left: 7px;
+                                                padding-right: 7px;
+                                                spacing: 4px;
+                                                Text {
+                                                    horizontal-stretch: 1.1;
+                                                    text: module.name;
+                                                    color: #d9cdb8;
+                                                    font-size: 9px;
+                                                    vertical-alignment: center;
+                                                    overflow: elide;
+                                                }
+                                                Text {
+                                                    horizontal-stretch: 1.5;
+                                                    text: module.path;
+                                                    color: #8f816d;
+                                                    font-size: 9px;
+                                                    vertical-alignment: center;
+                                                    overflow: elide;
+                                                }
+                                                Text {
+                                                    width: 60px;
+                                                    text: module.base;
+                                                    color: #a8987a;
+                                                    font-size: 9px;
+                                                    vertical-alignment: center;
+                                                    overflow: elide;
+                                                }
+                                                Text {
+                                                    width: 42px;
+                                                    text: module.size;
+                                                    color: #a8987a;
+                                                    font-size: 9px;
+                                                    vertical-alignment: center;
+                                                    horizontal-alignment: right;
+                                                    overflow: elide;
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if root.current-page == 1 : Rectangle {
+                    x: 0;
+                    y: 0;
+                    width: 100%;
+                    height: 100%;
+                    background: #0a0a0a;
+
+                    VerticalLayout {
+                        padding: 18px;
+                        spacing: 10px;
+
+                        Text {
+                            text: root.text.settings-title;
+                            color: #e6dcc8;
+                            font-size: 20px;
+                            font-weight: 700;
+                        }
+                        Text {
+                            text: root.text.settings-subtitle;
+                            color: #a8987a;
+                            font-size: 12px;
+                            wrap: word-wrap;
+                        }
+
+                        if root.notice-message != "" : Rectangle {
+                            horizontal-stretch: 1;
+                            height: 30px;
+                            border-radius: 4px;
+                            border-width: 1px;
+                            border-color: root.notice-is-error ? #8b1a1a : #6f5b36;
+                            background: root.notice-is-error ? #2a1212 : #221c12;
+                            Text {
+                                x: 10px;
+                                width: parent.width - 20px;
+                                height: parent.height;
+                                text: root.notice-message;
+                                color: root.notice-is-error ? #edb5aa : #d8c7a7;
+                                font-size: 11px;
+                                vertical-alignment: center;
+                                overflow: elide;
+                            }
+                        }
+
+                        ScrollView {
+                            vertical-stretch: 1;
+                            horizontal-scrollbar-policy: ScrollBarPolicy.always-off;
+
+                            Rectangle {
+                                width: parent.width;
+                                height: settings-content.preferred-height;
+                                background: transparent;
+
+                                settings-content := VerticalLayout {
+                                    width: parent.width;
+                                    padding-right: 14px;
+                                    spacing: 12px;
+
+                                    Rectangle {
+                                        border-radius: 7px;
+                                        border-width: 1px;
+                                        border-color: #30271f;
+                                        background: #181412;
+
+                                        VerticalLayout {
+                                            padding: 14px;
+                                            spacing: 7px;
+
+                                            Text {
+                                                text: root.text.settings-speed-shortcuts;
+                                                color: #d8c7a7;
+                                                font-size: 13px;
+                                                font-weight: 600;
+                                            }
+
+                                            HorizontalLayout {
+                                                height: 34px;
+                                                spacing: 8px;
+                                                Text {
+                                                    width: 108px;
+                                                    text: root.text.settings-increase;
+                                                    color: #c9b99d;
+                                                    font-size: 11px;
+                                                    vertical-alignment: center;
+                                                }
+                                                ShortcutCapture {
+                                                    horizontal-stretch: 1;
+                                                    action: 0;
+                                                    value: root.increase-shortcut;
+                                                    not-set-label: root.text.shortcut-not-set;
+                                                    placeholder: root.text.shortcut-press;
+                                                    capture-label: root.text.settings-capture;
+                                                    clear-label: root.text.settings-clear;
+                                                    captured(action, text, ctrl, shift, alt, meta) => {
+                                                        return root.shortcut-captured(action, text, ctrl, shift, alt, meta);
+                                                    }
+                                                    cleared(action) => { root.shortcut-cleared(action); }
+                                                }
+                                                Text {
+                                                    width: 38px;
+                                                    text: root.text.settings-step;
+                                                    color: #8f816d;
+                                                    font-size: 10px;
+                                                    vertical-alignment: center;
+                                                }
+                                                GoldButton {
+                                                    width: 30px;
+                                                    compact: true;
+                                                    label: "−";
+                                                    clicked => { root.speed-step-adjusted(0, false); }
+                                                }
+                                                Text {
+                                                    width: 34px;
+                                                    text: root.increase-step-text;
+                                                    color: #e6dcc8;
+                                                    font-size: 11px;
+                                                    horizontal-alignment: center;
+                                                    vertical-alignment: center;
+                                                }
+                                                GoldButton {
+                                                    width: 30px;
+                                                    compact: true;
+                                                    label: "+";
+                                                    clicked => { root.speed-step-adjusted(0, true); }
+                                                }
+                                            }
+
+                                            HorizontalLayout {
+                                                height: 34px;
+                                                spacing: 8px;
+                                                Text {
+                                                    width: 108px;
+                                                    text: root.text.settings-decrease;
+                                                    color: #c9b99d;
+                                                    font-size: 11px;
+                                                    vertical-alignment: center;
+                                                }
+                                                ShortcutCapture {
+                                                    horizontal-stretch: 1;
+                                                    action: 1;
+                                                    value: root.decrease-shortcut;
+                                                    not-set-label: root.text.shortcut-not-set;
+                                                    placeholder: root.text.shortcut-press;
+                                                    capture-label: root.text.settings-capture;
+                                                    clear-label: root.text.settings-clear;
+                                                    captured(action, text, ctrl, shift, alt, meta) => {
+                                                        return root.shortcut-captured(action, text, ctrl, shift, alt, meta);
+                                                    }
+                                                    cleared(action) => { root.shortcut-cleared(action); }
+                                                }
+                                                Text {
+                                                    width: 38px;
+                                                    text: root.text.settings-step;
+                                                    color: #8f816d;
+                                                    font-size: 10px;
+                                                    vertical-alignment: center;
+                                                }
+                                                GoldButton {
+                                                    width: 30px;
+                                                    compact: true;
+                                                    label: "−";
+                                                    clicked => { root.speed-step-adjusted(1, false); }
+                                                }
+                                                Text {
+                                                    width: 34px;
+                                                    text: root.decrease-step-text;
+                                                    color: #e6dcc8;
+                                                    font-size: 11px;
+                                                    horizontal-alignment: center;
+                                                    vertical-alignment: center;
+                                                }
+                                                GoldButton {
+                                                    width: 30px;
+                                                    compact: true;
+                                                    label: "+";
+                                                    clicked => { root.speed-step-adjusted(1, true); }
+                                                }
+                                            }
+
+                                            HorizontalLayout {
+                                                height: 34px;
+                                                spacing: 8px;
+                                                Text {
+                                                    width: 108px;
+                                                    text: root.text.settings-reset;
+                                                    color: #c9b99d;
+                                                    font-size: 11px;
+                                                    vertical-alignment: center;
+                                                }
+                                                ShortcutCapture {
+                                                    horizontal-stretch: 1;
+                                                    action: 2;
+                                                    value: root.reset-shortcut;
+                                                    not-set-label: root.text.shortcut-not-set;
+                                                    placeholder: root.text.shortcut-press;
+                                                    capture-label: root.text.settings-capture;
+                                                    clear-label: root.text.settings-clear;
+                                                    captured(action, text, ctrl, shift, alt, meta) => {
+                                                        return root.shortcut-captured(action, text, ctrl, shift, alt, meta);
+                                                    }
+                                                    cleared(action) => { root.shortcut-cleared(action); }
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    Rectangle {
+                                        border-radius: 7px;
+                                        border-width: 1px;
+                                        border-color: #30271f;
+                                        background: #181412;
+
+                                        VerticalLayout {
+                                            padding: 14px;
+                                            spacing: 7px;
+
+                                            Text {
+                                                text: root.text.settings-gears;
+                                                color: #d8c7a7;
+                                                font-size: 13px;
+                                                font-weight: 600;
+                                            }
+
+                                            for gear in [0, 1, 2, 3, 4] : HorizontalLayout {
+                                                height: 34px;
+                                                spacing: 8px;
+                                                Text {
+                                                    width: 108px;
+                                                    text: root.text.settings-gear + " G" + (gear + 1);
+                                                    color: #c9b99d;
+                                                    font-size: 11px;
+                                                    vertical-alignment: center;
+                                                }
+                                                ShortcutCapture {
+                                                    horizontal-stretch: 1;
+                                                    action: gear + 3;
+                                                    value: gear == 0 ? root.gear1-shortcut : (gear == 1 ? root.gear2-shortcut : (gear == 2 ? root.gear3-shortcut : (gear == 3 ? root.gear4-shortcut : root.gear5-shortcut)));
+                                                    not-set-label: root.text.shortcut-not-set;
+                                                    placeholder: root.text.shortcut-press;
+                                                    capture-label: root.text.settings-capture;
+                                                    clear-label: root.text.settings-clear;
+                                                    captured(action, text, ctrl, shift, alt, meta) => {
+                                                        return root.shortcut-captured(action, text, ctrl, shift, alt, meta);
+                                                    }
+                                                    cleared(action) => { root.shortcut-cleared(action); }
+                                                }
+                                                Text {
+                                                    width: 70px;
+                                                    text: root.text.settings-multiplier;
+                                                    color: #8f816d;
+                                                    font-size: 10px;
+                                                    vertical-alignment: center;
+                                                }
+                                                GoldButton {
+                                                    width: 30px;
+                                                    compact: true;
+                                                    label: "−";
+                                                    clicked => { root.gear-speed-adjusted(gear, false); }
+                                                }
+                                                Text {
+                                                    width: 48px;
+                                                    text: gear == 0 ? root.gear1-speed-text : (gear == 1 ? root.gear2-speed-text : (gear == 2 ? root.gear3-speed-text : (gear == 3 ? root.gear4-speed-text : root.gear5-speed-text)));
+                                                    color: #e6dcc8;
+                                                    font-size: 11px;
+                                                    horizontal-alignment: center;
+                                                    vertical-alignment: center;
+                                                }
+                                                GoldButton {
+                                                    width: 30px;
+                                                    compact: true;
+                                                    label: "+";
+                                                    clicked => { root.gear-speed-adjusted(gear, true); }
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    Rectangle {
+                                        border-radius: 7px;
+                                        border-width: 1px;
+                                        border-color: #30271f;
+                                        background: #181412;
+
+                                        VerticalLayout {
+                                            padding: 14px;
+                                            spacing: 9px;
+
+                                            Text {
+                                                text: root.text.settings-general;
+                                                color: #d8c7a7;
+                                                font-size: 13px;
+                                                font-weight: 600;
+                                            }
+
+                                            HorizontalLayout {
+                                                height: 30px;
+                                                spacing: 10px;
+                                                Text {
+                                                    horizontal-stretch: 1;
+                                                    text: root.text.settings-auto-start;
+                                                    color: #c9b99d;
+                                                    font-size: 12px;
+                                                    vertical-alignment: center;
+                                                }
+                                                ToggleSwitch {
+                                                    checked: root.settings-auto-start;
+                                                    toggled => { root.auto-start-toggled(); }
+                                                }
+                                            }
+
+                                            HorizontalLayout {
+                                                height: 30px;
+                                                spacing: 10px;
+                                                Text {
+                                                    horizontal-stretch: 1;
+                                                    text: root.text.settings-always-on-top;
+                                                    color: #c9b99d;
+                                                    font-size: 12px;
+                                                    vertical-alignment: center;
+                                                }
+                                                ToggleSwitch {
+                                                    checked: root.settings-always-on-top;
+                                                    toggled => { root.always-on-top-toggled(); }
+                                                }
+                                            }
+
+                                            HorizontalLayout {
+                                                height: 34px;
+                                                spacing: 10px;
+                                                Text {
+                                                    horizontal-stretch: 1;
+                                                    text: root.text.settings-language;
+                                                    color: #c9b99d;
+                                                    font-size: 12px;
+                                                    vertical-alignment: center;
+                                                }
+                                                ComboBox {
+                                                    width: 190px;
+                                                    model: ["简体中文", "繁體中文", "日本語", "한국어", "Deutsch", "Français", "English"];
+                                                    current-index <=> root.language-index;
+                                                    selected(value) => {
+                                                        root.language-selected(root.language-index);
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if root.current-page == 2 : Rectangle {
+                    x: 0;
+                    y: 0;
+                    width: 100%;
+                    height: 100%;
+                    background: #0a0a0a;
+
+                    Rectangle {
+                        width: min(parent.width - 36px, 460px);
+                        height: min(parent.height - 36px, 540px);
+                        x: (parent.width - self.width) / 2;
+                        y: (parent.height - self.height) / 2;
+                        border-radius: 8px;
+                        border-width: 1px;
+                        border-color: #30271f;
+                        background: #181412;
+
+                        VerticalLayout {
+                            padding: 22px;
+                            spacing: 9px;
+
+                            HorizontalLayout {
+                                alignment: center;
+                                Image {
+                                    width: 76px;
+                                    height: 76px;
+                                    source: @image-url("../../../assets/icons/icon.png");
+                                }
+                            }
+                            Text {
+                                text: root.text.about-title;
+                                color: #c9a96e;
+                                font-size: 20px;
+                                font-weight: 700;
+                                horizontal-alignment: center;
+                            }
+                            Text {
+                                text: root.text.about-description;
+                                color: #a8987a;
+                                font-size: 11px;
+                                horizontal-alignment: center;
+                                wrap: word-wrap;
+                            }
+                            Rectangle {
+                                height: 1px;
+                                background: rgba(201, 169, 110, 0.18);
+                            }
+                            DetailLine { label: root.text.about-author; value: "wangneal"; }
+                            DetailLine { label: root.text.about-license; value: "GPL v3"; }
+                            DetailLine { label: root.text.about-version; value: root.app-version; }
+                            DetailLine { label: root.text.about-system; value: root.os-version; }
+                            Rectangle {
+                                height: 34px;
+                                border-radius: 4px;
+                                border-width: 1px;
+                                border-color: github-touch.has-hover ? #c9a96e : #3c3127;
+                                background: github-touch.has-hover ? #2b2118 : #1d1814;
+                                Text {
+                                    text: "github.com/wangneal369/DzsSpeedy  ↗";
+                                    color: #d4b77e;
+                                    font-size: 11px;
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
+                                }
+                                github-touch := TouchArea {
+                                    mouse-cursor: pointer;
+                                    clicked => { root.open-github-requested(); }
+                                }
+                            }
+                            Rectangle { vertical-stretch: 1; }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    ResizeStrip {
+        x: 0px;
+        y: 12px;
+        width: 5px;
+        height: max(0px, parent.height - 24px);
+        enabled: !root.window-maximized;
+        cursor: MouseCursor.ew-resize;
+        triggered => { root.resize-border-requested("w"); }
+    }
+    ResizeStrip {
+        x: root.width - 5px;
+        y: 12px;
+        width: 5px;
+        height: max(0px, parent.height - 24px);
+        enabled: !root.window-maximized;
+        cursor: MouseCursor.ew-resize;
+        triggered => { root.resize-border-requested("e"); }
+    }
+    ResizeStrip {
+        x: 12px;
+        y: 0px;
+        width: max(0px, parent.width - 24px);
+        height: 5px;
+        enabled: !root.window-maximized;
+        cursor: MouseCursor.ns-resize;
+        triggered => { root.resize-border-requested("n"); }
+    }
+    ResizeStrip {
+        x: 12px;
+        y: root.height - 5px;
+        width: max(0px, parent.width - 24px);
+        height: 5px;
+        enabled: !root.window-maximized;
+        cursor: MouseCursor.ns-resize;
+        triggered => { root.resize-border-requested("s"); }
+    }
+    ResizeStrip {
+        x: 0px;
+        y: 0px;
+        width: 12px;
+        height: 12px;
+        enabled: !root.window-maximized;
+        cursor: MouseCursor.nwse-resize;
+        triggered => { root.resize-border-requested("nw"); }
+    }
+    ResizeStrip {
+        x: root.width - 12px;
+        y: 0px;
+        width: 12px;
+        height: 12px;
+        enabled: !root.window-maximized;
+        cursor: MouseCursor.nesw-resize;
+        triggered => { root.resize-border-requested("ne"); }
+    }
+    ResizeStrip {
+        x: 0px;
+        y: root.height - 12px;
+        width: 12px;
+        height: 12px;
+        enabled: !root.window-maximized;
+        cursor: MouseCursor.nesw-resize;
+        triggered => { root.resize-border-requested("sw"); }
+    }
+    ResizeStrip {
+        x: root.width - 12px;
+        y: root.height - 12px;
+        width: 12px;
+        height: 12px;
+        enabled: !root.window-maximized;
+        cursor: MouseCursor.nwse-resize;
+        triggered => { root.resize-border-requested("se"); }
+    }
+}

@@ -1,26 +1,14 @@
 # Logs
 logs
 *.log
-npm-debug.log*
-yarn-debug.log*
-yarn-error.log*
-pnpm-debug.log*
-lerna-debug.log*
-
-node_modules
-dist
-dist-ssr
 *.local
+dist/
 
 # Rust build artifacts
 **/target/
 
-# Tauri generated
-src-tauri/gen/
-
-# Auto-copied dev/release binaries (build.rs writes them from target/)
-# CI regenerates them; never commit local builds.
-src-tauri/binaries/
+# CMake staging output from crates/core/build.rs
+target/speedpatch32-build/
 
 # Claude
 .claude/

@@ -6,25 +6,29 @@
 # is allowed. No commercial certificate needed.
 #
 # Usage: sign-speedpatch.ps1 [-Dll <path>...] [-Years <int>] [-OutDir <dir>]
-#   Defaults: signs speedpatch32.dll + speedpatch64.dll in the DzsSpeedy
-#   install dir; stores keys under _tools\codesign\.
+#   Defaults: signs the 32-bit release target/i686-pc-windows-msvc/release/speedpatch32.dll;
+#   stores keys under _tools\codesign\.
 # Requires: admin (LocalMachine\Root import), osslsigncode on PATH.
 param(
     [string[]]$Dll,
     [int]$Years = 10,
-    [string]$OutDir = 'D:\DzsSpeedy\_tools\codesign'
+    [string]$OutDir = 'D:\DzsSpeedy\_tools\codesign',
+    [string]$PfxPassword = $env:DZSSPEED_SIGN_PASS
 )
 $ErrorActionPreference = 'Stop'
+if ([string]::IsNullOrWhiteSpace($PfxPassword)) {
+    throw "PFX password is required. Pass -PfxPassword or set the DZSSPEED_SIGN_PASS environment variable."
+}
 
-$installDir = 'D:\Program Files\DzsSpeedy'
 if (-not $Dll -or $Dll.Count -eq 0) {
-    $Dll = @((Join-Path $installDir 'speedpatch32.dll'), (Join-Path $installDir 'speedpatch64.dll'))
+    $repoRoot = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
+    $Dll = @((Join-Path $repoRoot 'target\i686-pc-windows-msvc\release\speedpatch32.dll'))
 }
 
 New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
 $rootName = 'DzsSpeedy Root CA'
 $signName = 'DzsSpeedy Code Signing'
-$pfxPass = 'DzsSpeedySign2026!'
+$pfxPass = $PfxPassword
 
 # 1. Root CA (self-signed, trusted via LocalMachine\Root import)
 $root = Get-ChildItem Cert:\CurrentUser\My | Where-Object { $_.Subject -eq "CN=$rootName" } | Select-Object -First 1

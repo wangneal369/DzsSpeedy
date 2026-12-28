@@ -1,0 +1,134 @@
+{
+  "tray": {
+    "show": "Fenster anzeigen",
+    "hide": "Fenster ausblenden",
+    "quit": "Beenden"
+  },
+  "app": {
+    "title": "DzsSpeedy",
+    "direct32": "x86 nativ",
+    "tabs": {
+      "speed": "Tempo",
+      "settings": "Einstellungen",
+      "about": "Über"
+    }
+  },
+  "titleBar": {
+    "cpu": "CPU",
+    "ram": "RAM",
+    "bridgeOnline": "Online",
+    "bridgeOffline": "Offline"
+  },
+  "system": {
+    "detecting": "System wird erkannt…"
+  },
+  "errors": {
+    "setSpeed": "Geschwindigkeit {{speed}}× konnte nicht gesetzt werden: {{error}}",
+    "only32": "Nur 32-Bit-Prozesse werden unterstützt",
+    "injectPid": "Injektion in PID {{pid}} fehlgeschlagen: {{error}}",
+    "disablePid": "PID {{pid}} konnte nicht deaktiviert werden: {{error}}",
+    "openUrl": "Link konnte nicht geöffnet werden: {{error}}"
+  },
+  "speed": {
+    "title": "Geschwindigkeit",
+    "slow": "LANGSAM",
+    "fast": "SCHNELL",
+    "normal": "Normal",
+    "reset": "Reset",
+    "gears": "Stufen"
+  },
+  "process": {
+    "title": "Systemprozesse",
+    "search": "Nach Name, PID oder Fenstertitel suchen…",
+    "pid": "PID",
+    "name": "Prozessname",
+    "admin": "Rechte",
+    "arch": "Arch",
+    "memory": "Speicher",
+    "enable": "Tempo",
+    "loading": "Prozesse werden geladen…",
+    "noResults": "Keine passenden Prozesse",
+    "injectFail": "Injektion fehlgeschlagen",
+    "enableFail": "Aktivierung fehlgeschlagen",
+    "disableFail": "Deaktivierung fehlgeschlagen",
+    "statusFail": "Abfrage des Injektionsstatus fehlgeschlagen",
+    "asura": "Asura",
+    "only32": "Nur 32 Bit",
+    "unsupported64": "x64 nicht unterstützt",
+    "statusNotInjected": "Nicht injiziert",
+    "statusInitializing": "Initialisierung…",
+    "statusEnabled": "Aktiviert",
+    "statusDisabled": "Deaktiviert",
+    "statusFailedRetry": "Fehler · Erneut",
+    "lastErrorPrefix": "Letzter Fehler:",
+    "detail": {
+      "title": "Prozessdetails",
+      "pid": "Prozess-ID",
+      "name": "Prozessname",
+      "arch": "Architektur",
+      "windowTitle": "Fenstertitel",
+      "memory": "Speichernutzung",
+      "exePath": "Ausführungspfad",
+      "admin": "Administrator",
+      "standardUser": "Standardbenutzer",
+      "speedStatus": "Geschwindigkeitsstatus",
+      "injected": "Injektion",
+      "statusInjected": "Injiziert",
+      "statusEnabled": "Aktiviert",
+      "statusDisabled": "Deaktiviert",
+      "statusInitializing": "Initialisierung",
+      "statusFailed": "Injektion fehlgeschlagen",
+      "statusNotInjected": "Nicht injiziert",
+      "lastError": "Letzter Fehler",
+      "noSelection": "Wählen Sie einen Prozess aus der Liste, um Details anzuzeigen",
+      "yes": "Ja",
+      "no": "Nein",
+      "modules": "Geladene Module",
+      "moduleName": "Modulname",
+      "modulePath": "Pfad",
+      "moduleBase": "Basisadresse",
+      "moduleSize": "Größe",
+      "modulesCount": "{{count}} Module"
+    }
+  },
+  "shortcut": {
+    "notSet": "Nicht gesetzt",
+    "press": "Tastenkürzel drücken"
+  },
+  "settings": {
+    "title": "Einstellungen",
+    "subtitle": "Globale Tastenkürzel, Autostart, Fensterverhalten und Sprache.",
+    "loading": "Einstellungen laden…",
+    "speedShortcuts": "Tastenkürzel",
+    "shortcut": "Kürzel",
+    "step": "Schritt",
+    "increase": "Erhöhen",
+    "decrease": "Verringern",
+    "reset": "Reset",
+    "gears": "Presets",
+    "gear": "Stufe",
+    "multiplier": "Multiplikator",
+    "general": "Allgemein",
+    "autoStart": "Autostart",
+    "alwaysOnTop": "Immer im Vordergrund",
+    "language": "Sprache",
+    "capture": "Aufnehmen",
+    "clear": "Löschen",
+    "registerSuccess": "Kürzel \"{{shortcut}}\" registriert",
+    "registerFail": "Kürzel \"{{shortcut}}\" fehlgeschlagen",
+    "registerConflict": "Kürzel \"{{shortcut}}\" wird bereits verwendet",
+    "registerInvalid": "Dieses Kürzel wird nicht unterstützt",
+    "hotkeyUnavailable": "Globale Tastenkürzel nicht verfügbar: {{error}}",
+    "autoStartFailed": "Autostart konnte nicht geändert werden: {{error}}",
+    "saveFailed": "Einstellungen konnten nicht gespeichert werden: {{error}}",
+    "trayUnavailable": "Systemleiste nicht verfügbar: {{error}}"
+  },
+  "about": {
+    "title": "DzsSpeedy",
+    "description": "Open Source Game Speed Controller",
+    "author": "Autor",
+    "license": "Lizenz",
+    "version": "Version",
+    "system": "System"
+  }
+}
