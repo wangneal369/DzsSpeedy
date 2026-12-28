@@ -145,3 +145,104 @@ extern "C" __declspec(dllexport) DWORD WINAPI ProbeReadClocks(LPVOID param)
     ReadClocks(*out);
     return 1;
 }
+
+static DWORD WINAPI ProbeSleep5000Worker(LPVOID param)
+{
+    ProbeDeadlockArgs* args = static_cast<ProbeDeadlockArgs*>(param);
+    InterlockedIncrement(&args->started_sleepers);
+    Sleep(5000);
+    InterlockedIncrement(&args->sleep5000_returned);
+    return 0;
+}
+
+static DWORD WINAPI ProbeSleepExInfiniteWorker(LPVOID param)
+{
+    ProbeDeadlockArgs* args = static_cast<ProbeDeadlockArgs*>(param);
+    InterlockedIncrement(&args->started_sleepers);
+    SleepEx(INFINITE, TRUE);
+    return 0;
+}
+
+static DWORD WINAPI ProbeConcurrentClockWorker(LPVOID param)
+{
+    ProbeDeadlockArgs* args = static_cast<ProbeDeadlockArgs*>(param);
+    for (int round = 0; round < 6; ++round)
+    {
+        DWORD tick = GetTickCount();
+        ULONGLONG tick64 = GetTickCount64();
+        LARGE_INTEGER qpc = {0};
+        BOOL qpcOk = QueryPerformanceCounter(&qpc);
+        DWORD mm = timeGetTime();
+        FILETIME ft = {0};
+        GetSystemTimeAsFileTime(&ft);
+        if (tick == 0 || tick64 == 0 || !qpcOk || qpc.QuadPart <= 0 ||
+            mm == 0 || (ft.dwLowDateTime == 0 && ft.dwHighDateTime == 0))
+        {
+            InterlockedIncrement(&args->clock_errors);
+        }
+        Sleep(10);
+        InterlockedIncrement(&args->rounds_completed);
+    }
+    InterlockedIncrement(&args->workers_finished);
+    return 0;
+}
+
+extern "C" __declspec(dllexport) DWORD WINAPI ProbeDeadlockConcurrency(LPVOID param)
+{
+    ProbeDeadlockArgs* args = static_cast<ProbeDeadlockArgs*>(param);
+    HANDLE sleeperA = CreateThread(nullptr, 0, ProbeSleep5000Worker, args, 0, nullptr);
+    HANDLE sleeperB = CreateThread(nullptr, 0, ProbeSleepExInfiniteWorker, args, 0, nullptr);
+    if (sleeperA == nullptr || sleeperB == nullptr)
+    {
+        if (sleeperA) CloseHandle(sleeperA);
+        if (sleeperB) CloseHandle(sleeperB);
+        return 2;
+    }
+
+    for (int spin = 0; spin < 1000000 && args->started_sleepers < 2; ++spin)
+    {
+        SwitchToThread();
+    }
+    if (args->started_sleepers < 2)
+    {
+        CloseHandle(sleeperA);
+        CloseHandle(sleeperB);
+        return 3;
+    }
+
+    // Unhooked kernel wait: guarantees both sleepers are inside realSleep/realSleepEx
+    // (and holding the old global mutex on unfixed builds) without calling hooked APIs.
+    HANDLE neverSignaled = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+    if (neverSignaled != nullptr)
+    {
+        WaitForSingleObject(neverSignaled, 40);
+        CloseHandle(neverSignaled);
+    }
+
+    HANDLE workers[8] = {};
+    int created = 0;
+    for (; created < 8; ++created)
+    {
+        workers[created] = CreateThread(nullptr, 0, ProbeConcurrentClockWorker, args, 0, nullptr);
+        if (workers[created] == nullptr)
+        {
+            break;
+        }
+    }
+    args->ready = 1;
+    if (created != 8)
+    {
+        CloseHandle(sleeperA);
+        CloseHandle(sleeperB);
+        return 4;
+    }
+
+    DWORD wait = WaitForMultipleObjects(created, workers, TRUE, 10000);
+    for (int i = 0; i < created; ++i)
+    {
+        CloseHandle(workers[i]);
+    }
+    CloseHandle(sleeperA);
+    CloseHandle(sleeperB);
+    return wait == WAIT_OBJECT_0 ? 0 : 5;
+}
