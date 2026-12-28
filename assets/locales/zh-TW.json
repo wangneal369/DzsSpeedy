@@ -1,0 +1,134 @@
+{
+  "tray": {
+    "show": "顯示視窗",
+    "hide": "隱藏視窗",
+    "quit": "結束"
+  },
+  "app": {
+    "title": "鬥戰神遊戲加速器",
+    "direct32": "x86 直連",
+    "tabs": {
+      "speed": "變速",
+      "settings": "設定",
+      "about": "關於"
+    }
+  },
+  "titleBar": {
+    "cpu": "處理器(CPU)",
+    "ram": "記憶體(RAM)",
+    "bridgeOnline": "線上",
+    "bridgeOffline": "離線"
+  },
+  "system": {
+    "detecting": "正在偵測系統…"
+  },
+  "errors": {
+    "setSpeed": "設定倍速 {{speed}}× 失敗：{{error}}",
+    "only32": "僅支援 32 位元程序",
+    "injectPid": "注入 PID {{pid}} 失敗：{{error}}",
+    "disablePid": "停用 PID {{pid}} 失敗：{{error}}",
+    "openUrl": "無法開啟連結：{{error}}"
+  },
+  "speed": {
+    "title": "變速倍率",
+    "slow": "減速",
+    "fast": "加速",
+    "normal": "正常",
+    "reset": "重設",
+    "gears": "檔位"
+  },
+  "process": {
+    "title": "系統程序",
+    "search": "搜尋程序名稱、PID 或視窗標題...",
+    "pid": "PID",
+    "name": "程序名稱",
+    "admin": "權限",
+    "arch": "架構",
+    "memory": "記憶體",
+    "enable": "啟用",
+    "loading": "正在載入程序清單...",
+    "noResults": "無適用程序",
+    "injectFail": "注入失敗",
+    "enableFail": "啟用加速失敗",
+    "disableFail": "停用加速失敗",
+    "statusFail": "查詢注入狀態失敗",
+    "asura": "Asura",
+    "only32": "僅顯示 32 位元",
+    "unsupported64": "不支援 x64",
+    "statusNotInjected": "未注入",
+    "statusInitializing": "初始化…",
+    "statusEnabled": "已啟用",
+    "statusDisabled": "已停用",
+    "statusFailedRetry": "失敗 · 重試",
+    "lastErrorPrefix": "最近錯誤：",
+    "detail": {
+      "title": "程序詳情",
+      "pid": "程序 ID",
+      "name": "程序名稱",
+      "arch": "架構",
+      "windowTitle": "視窗標題",
+      "memory": "記憶體使用量",
+      "exePath": "執行檔路徑",
+      "admin": "管理員權限",
+      "standardUser": "一般使用者",
+      "speedStatus": "加速狀態",
+      "injected": "注入狀態",
+      "statusInjected": "已注入",
+      "statusEnabled": "加速已啟用",
+      "statusDisabled": "加速已停用",
+      "statusInitializing": "正在初始化",
+      "statusFailed": "注入失敗",
+      "statusNotInjected": "未注入",
+      "lastError": "詳細錯誤",
+      "noSelection": "請在左側列表中選擇一個程序查看詳情",
+      "yes": "是",
+      "no": "否",
+      "modules": "已載入模組",
+      "moduleName": "模組名稱",
+      "modulePath": "路徑",
+      "moduleBase": "基址",
+      "moduleSize": "大小",
+      "modulesCount": "{{count}} 個模組"
+    }
+  },
+  "shortcut": {
+    "notSet": "未設定",
+    "press": "按下快速鍵"
+  },
+  "settings": {
+    "title": "設定",
+    "subtitle": "全域快速鍵、開機啟動、視窗行為與介面語言。",
+    "loading": "載入設定中...",
+    "speedShortcuts": "變速快速鍵",
+    "shortcut": "快速鍵",
+    "step": "調整幅度",
+    "increase": "微調加速",
+    "decrease": "微調減速",
+    "reset": "恢復正常速度",
+    "gears": "檔位設定",
+    "gear": "檔位",
+    "multiplier": "速度倍率",
+    "general": "一般設定",
+    "autoStart": "開機自動啟動",
+    "alwaysOnTop": "視窗最上層",
+    "language": "語言",
+    "capture": "擷取",
+    "clear": "清除",
+    "registerSuccess": "快速鍵 \"{{shortcut}}\" 註冊成功",
+    "registerFail": "快速鍵 \"{{shortcut}}\" 註冊失敗",
+    "registerConflict": "快速鍵 \"{{shortcut}}\" 已被使用",
+    "registerInvalid": "不支援此快速鍵",
+    "hotkeyUnavailable": "全域快速鍵不可用：{{error}}",
+    "autoStartFailed": "無法更新開機自動啟動：{{error}}",
+    "saveFailed": "無法儲存設定：{{error}}",
+    "trayUnavailable": "系統匣不可用：{{error}}"
+  },
+  "about": {
+    "title": "鬥戰神遊戲加速器",
+    "description": "開源遊戲變速控制器",
+    "author": "作者",
+    "license": "授權",
+    "version": "版本",
+    "system": "系統"
+  }
+}

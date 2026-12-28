@@ -1,0 +1,134 @@
+{
+  "tray": {
+    "show": "显示窗口",
+    "hide": "隐藏窗口",
+    "quit": "退出"
+  },
+  "app": {
+    "title": "斗战神游戏加速器",
+    "direct32": "x86 直连",
+    "tabs": {
+      "speed": "变速",
+      "settings": "设置",
+      "about": "关于"
+    }
+  },
+  "titleBar": {
+    "cpu": "CPU",
+    "ram": "RAM",
+    "bridgeOnline": "在线",
+    "bridgeOffline": "离线"
+  },
+  "system": {
+    "detecting": "正在检测系统…"
+  },
+  "errors": {
+    "setSpeed": "设置倍速 {{speed}}× 失败：{{error}}",
+    "only32": "仅支持 32 位进程",
+    "injectPid": "注入 PID {{pid}} 失败：{{error}}",
+    "disablePid": "禁用 PID {{pid}} 失败：{{error}}",
+    "openUrl": "无法打开链接：{{error}}"
+  },
+  "speed": {
+    "title": "速度倍率",
+    "slow": "减速",
+    "fast": "加速",
+    "normal": "原速",
+    "reset": "重置",
+    "gears": "档位"
+  },
+  "process": {
+    "title": "系统进程",
+    "search": "搜索进程名、PID 或窗口标题…",
+    "pid": "PID",
+    "name": "进程名称",
+    "admin": "权限",
+    "arch": "架构",
+    "memory": "内存",
+    "enable": "加速",
+    "loading": "正在加载进程列表…",
+    "noResults": "无匹配进程",
+    "injectFail": "注入失败",
+    "enableFail": "启用加速失败",
+    "disableFail": "禁用加速失败",
+    "statusFail": "查询注入状态失败",
+    "asura": "Asura",
+    "only32": "仅显示 32 位",
+    "unsupported64": "不支持 x64",
+    "statusNotInjected": "未注入",
+    "statusInitializing": "初始化…",
+    "statusEnabled": "已启用",
+    "statusDisabled": "已禁用",
+    "statusFailedRetry": "失败 · 重试",
+    "lastErrorPrefix": "最近错误：",
+    "detail": {
+      "title": "进程详情",
+      "pid": "进程 ID",
+      "name": "进程名称",
+      "arch": "架构",
+      "windowTitle": "窗口标题",
+      "memory": "内存占用",
+      "exePath": "可执行路径",
+      "admin": "管理员权限",
+      "standardUser": "普通用户",
+      "speedStatus": "加速状态",
+      "injected": "注入状态",
+      "statusInjected": "已注入",
+      "statusEnabled": "加速已启用",
+      "statusDisabled": "加速已禁用",
+      "statusInitializing": "正在初始化",
+      "statusFailed": "注入失败",
+      "statusNotInjected": "未注入",
+      "lastError": "详细错误",
+      "noSelection": "请在左侧列表中选择一个进程查看详情",
+      "yes": "是",
+      "no": "否",
+      "modules": "已加载模块",
+      "moduleName": "模块名称",
+      "modulePath": "路径",
+      "moduleBase": "基址",
+      "moduleSize": "大小",
+      "modulesCount": "{{count}} 个模块"
+    }
+  },
+  "shortcut": {
+    "notSet": "未设置",
+    "press": "按下快捷键"
+  },
+  "settings": {
+    "title": "设置",
+    "subtitle": "全局热键、开机启动、窗口行为与界面语言。",
+    "loading": "加载设置中…",
+    "speedShortcuts": "速度快捷键",
+    "shortcut": "快捷键",
+    "step": "步长",
+    "increase": "加速",
+    "decrease": "减速",
+    "reset": "重置",
+    "gears": "档位设置",
+    "gear": "档位",
+    "multiplier": "倍率",
+    "general": "通用设置",
+    "autoStart": "开机自启动",
+    "alwaysOnTop": "窗口置顶",
+    "language": "语言",
+    "capture": "捕获",
+    "clear": "清除",
+    "registerSuccess": "快捷键 \"{{shortcut}}\" 注册成功",
+    "registerFail": "快捷键 \"{{shortcut}}\" 注册失败",
+    "registerConflict": "快捷键 \"{{shortcut}}\" 已被占用",
+    "registerInvalid": "不支持该快捷键",
+    "hotkeyUnavailable": "全局热键不可用：{{error}}",
+    "autoStartFailed": "无法更新开机自启动：{{error}}",
+    "saveFailed": "无法保存设置：{{error}}",
+    "trayUnavailable": "系统托盘不可用：{{error}}"
+  },
+  "about": {
+    "title": "斗战神游戏加速器",
+    "description": "斗战神游戏加速器 — 通过 DLL 注入实现对系统级速度感知的操控",
+    "author": "作者",
+    "license": "协议",
+    "version": "版本",
+    "system": "系统"
+  }
+}

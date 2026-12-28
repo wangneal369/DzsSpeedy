@@ -1,4 +1,71 @@
-import { ListView } from "std-widgets.slint";
+import { ComboBox, ListView, ScrollView } from "std-widgets.slint";
+
+export struct AppText {
+    app-title: string,
+    app-direct32: string,
+    titlebar-cpu: string,
+    titlebar-ram: string,
+    tab-speed: string,
+    tab-settings: string,
+    tab-about: string,
+    system-detecting: string,
+    speed-step-down: string,
+    speed-step-up: string,
+    speed-reset-button: string,
+    speed-gears: string,
+    gear1-label: string,
+    gear2-label: string,
+    gear3-label: string,
+    gear4-label: string,
+    gear5-label: string,
+    process-title: string,
+    process-search: string,
+    process-asura: string,
+    process-only32: string,
+    process-unsupported64: string,
+    process-col-pid: string,
+    process-col-name: string,
+    process-col-arch: string,
+    process-col-enable: string,
+    process-loading: string,
+    process-no-results: string,
+    detail-no-selection: string,
+    detail-memory: string,
+    detail-exe-path: string,
+    detail-admin: string,
+    detail-speed-status: string,
+    detail-injected: string,
+    detail-last-error-prefix: string,
+    detail-modules: string,
+    detail-module-path: string,
+    detail-module-base: string,
+    detail-module-size: string,
+    settings-title: string,
+    settings-subtitle: string,
+    settings-speed-shortcuts: string,
+    settings-shortcut: string,
+    settings-step: string,
+    settings-increase: string,
+    settings-decrease: string,
+    settings-reset: string,
+    settings-gears: string,
+    settings-gear: string,
+    settings-multiplier: string,
+    settings-general: string,
+    settings-auto-start: string,
+    settings-always-on-top: string,
+    settings-language: string,
+    settings-capture: string,
+    settings-clear: string,
+    shortcut-not-set: string,
+    shortcut-press: string,
+    about-title: string,
+    about-description: string,
+    about-author: string,
+    about-license: string,
+    about-version: string,
+    about-system: string,
+}
 
 export struct ProcessRow {
     pid: int,
@@ -148,6 +215,7 @@ component ToggleSwitch inherits Rectangle {
 
 component SearchInput inherits Rectangle {
     in-out property <string> text;
+    in property <string> placeholder;
     callback edited(string);
 
     height: 31px;
@@ -161,7 +229,7 @@ component SearchInput inherits Rectangle {
         y: 0;
         width: parent.width - 20px;
         height: parent.height;
-        text: "搜索进程名、PID 或窗口标题…";
+        text: root.placeholder;
         color: #786c5c;
         font-size: 12px;
         vertical-alignment: center;
@@ -181,6 +249,81 @@ component SearchInput inherits Rectangle {
         vertical-alignment: center;
         single-line: true;
         edited => { root.edited(root.text); }
+    }
+}
+
+component ShortcutCapture inherits Rectangle {
+    in property <string> value;
+    in property <string> not-set-label;
+    in property <string> placeholder;
+    in property <string> capture-label;
+    in property <string> clear-label;
+    in property <int> action;
+    callback captured(int, string, bool, bool, bool, bool) -> bool;
+    callback cleared(int);
+
+    height: 32px;
+    border-radius: 4px;
+
+    HorizontalLayout {
+        spacing: 6px;
+
+        Rectangle {
+            horizontal-stretch: 1;
+            height: 30px;
+            border-radius: 4px;
+            border-width: 1px;
+            border-color: shortcut-input.has-focus ? #c9a96e : #3b3229;
+            background: #0e0c0a;
+
+            shortcut-input := TextInput {
+                x: 8px;
+                y: 2px;
+                width: parent.width - 16px;
+                height: parent.height - 4px;
+                text: shortcut-input.has-focus
+                    ? root.placeholder
+                    : (root.value == "" ? root.not-set-label : root.value);
+                read-only: true;
+                color: shortcut-input.has-focus
+                    ? #a8987a
+                    : (root.value == "" ? #786c5c : #e6dcc8);
+                selection-background-color: #8b1a1a;
+                selection-foreground-color: white;
+                font-size: 11px;
+                vertical-alignment: center;
+                single-line: true;
+                key-pressed(event) => {
+                    if (root.captured(
+                        root.action,
+                        event.text,
+                        event.modifiers.control,
+                        event.modifiers.shift,
+                        event.modifiers.alt,
+                        event.modifiers.meta
+                    )) {
+                        shortcut-input.clear-focus();
+                    }
+                    return accept;
+                }
+            }
+        }
+
+        GoldButton {
+            width: 64px;
+            compact: true;
+            label: root.capture-label;
+            clicked => {
+                shortcut-input.focus();
+            }
+        }
+
+        GoldButton {
+            width: 52px;
+            compact: true;
+            label: root.clear-label;
+            clicked => { root.cleared(root.action); }
+        }
     }
 }
 
@@ -270,7 +413,8 @@ component DetailLine inherits Rectangle {
 }
 
 export component AppWindow inherits Window {
-    title: "斗战神游戏加速器";
+    title: root.text.app-title;
+    always-on-top: root.settings-always-on-top;
     preferred-width: 960px;
     preferred-height: 640px;
     min-width: 480px;
@@ -281,17 +425,18 @@ export component AppWindow inherits Window {
     default-font-size: 13px;
     default-font-weight: 400;
 
+    in property <AppText> text;
     in-out property <int> current-page: 0;
     in-out property <float> slider-value: 0;
     in-out property <string> search-text: "";
     in property <string> speed-text: "1.00×";
-    in property <string> speed-status: "原速";
+    in property <string> speed-status: "";
     in property <color> speed-color: #c9a96e;
     in property <string> error-message: "";
 
-    in property <string> os-version: "正在检测系统…";
-    in property <string> cpu-text: "CPU --";
-    in property <string> ram-text: "RAM --";
+    in property <string> os-version: root.text.system-detecting;
+    in property <string> cpu-text: "--";
+    in property <string> ram-text: "--";
     in property <string> gpu-text: "GPU --";
 
     in property <bool> asura-active: false;
@@ -308,15 +453,36 @@ export component AppWindow inherits Window {
     in property <string> detail-arch: "";
     in property <string> detail-memory: "—";
     in property <string> detail-path: "—";
-    in property <string> detail-admin-text: "否";
+    in property <string> detail-admin-text: "";
     in property <color> detail-admin-color: #a8987a;
-    in property <string> detail-state-text: "未注入";
+    in property <string> detail-state-text: "";
     in property <color> detail-state-color: #a8987a;
-    in property <string> detail-injected-text: "否";
+    in property <string> detail-injected-text: "";
     in property <string> detail-error: "";
-    in property <string> modules-count-text: "0 个模块";
-    in property <string> module-sort-label: "模块名称 —";
+    in property <string> modules-count-text: "";
+    in property <string> module-sort-label: "";
     in property <[ModuleRow]> module-rows;
+
+    in property <string> increase-shortcut: "";
+    in property <string> decrease-shortcut: "";
+    in property <string> reset-shortcut: "";
+    in property <string> gear1-shortcut: "";
+    in property <string> gear2-shortcut: "";
+    in property <string> gear3-shortcut: "";
+    in property <string> gear4-shortcut: "";
+    in property <string> gear5-shortcut: "";
+    in property <string> increase-step-text: "0.5";
+    in property <string> decrease-step-text: "0.5";
+    in property <string> gear1-speed-text: "1.0×";
+    in property <string> gear2-speed-text: "2.0×";
+    in property <string> gear3-speed-text: "5.0×";
+    in property <string> gear4-speed-text: "10×";
+    in property <string> gear5-speed-text: "100×";
+    in property <bool> settings-auto-start: false;
+    in property <bool> settings-always-on-top: false;
+    in-out property <int> language-index: 0;
+    in property <string> notice-message: "";
+    in property <bool> notice-is-error: false;
 
     callback page-changed(int);
     callback speed-slider-changed(int);
@@ -334,6 +500,13 @@ export component AppWindow inherits Window {
     callback maximize-requested();
     callback close-window-requested();
     callback open-github-requested();
+    callback shortcut-captured(int, string, bool, bool, bool, bool) -> bool;
+    callback shortcut-cleared(int);
+    callback speed-step-adjusted(int, bool);
+    callback gear-speed-adjusted(int, bool);
+    callback auto-start-toggled();
+    callback always-on-top-toggled();
+    callback language-selected(int);
 
     VerticalLayout {
         spacing: 0px;
@@ -375,7 +548,7 @@ export component AppWindow inherits Window {
                         border-radius: 11px;
                         background: #221d19;
                         Text {
-                            text: root.cpu-text;
+                            text: root.text.titlebar-cpu + " " + root.cpu-text;
                             color: #d0b17a;
                             font-size: 10px;
                             horizontal-alignment: center;
@@ -388,7 +561,7 @@ export component AppWindow inherits Window {
                         border-radius: 11px;
                         background: #221d19;
                         Text {
-                            text: root.ram-text;
+                            text: root.text.titlebar-ram + " " + root.ram-text;
                             color: #d0b17a;
                             font-size: 10px;
                             horizontal-alignment: center;
@@ -449,19 +622,19 @@ export component AppWindow inherits Window {
 
                     NavButton {
                         glyph: "»";
-                        label: "加速";
+                        label: root.text.tab-speed;
                         active: root.current-page == 0;
                         clicked => { root.page-changed(0); }
                     }
                     NavButton {
                         glyph: "⚙";
-                        label: "设置";
+                        label: root.text.tab-settings;
                         active: root.current-page == 1;
                         clicked => { root.page-changed(1); }
                     }
                     NavButton {
                         glyph: "i";
-                        label: "关于";
+                        label: root.text.tab-about;
                         active: root.current-page == 2;
                         clicked => { root.page-changed(2); }
                     }
@@ -473,7 +646,7 @@ export component AppWindow inherits Window {
                         border-radius: 11px;
                         background: #221d19;
                         Text {
-                            text: "x86 直连";
+                            text: root.text.app-direct32;
                             color: #a8987a;
                             font-size: 10px;
                             horizontal-alignment: center;
@@ -550,15 +723,15 @@ export component AppWindow inherits Window {
                                         horizontal-stretch: 1;
                                     }
                                     GoldButton {
-                                        label: "− 0.5";
+                                        label: root.text.speed-step-down;
                                         clicked => { root.speed-step-requested(-1); }
                                     }
                                     GoldButton {
-                                        label: "+ 0.5";
+                                        label: root.text.speed-step-up;
                                         clicked => { root.speed-step-requested(1); }
                                     }
                                     GoldButton {
-                                        label: "重置 1.0×";
+                                        label: root.text.speed-reset-button;
                                         clicked => { root.speed-reset-requested(); }
                                     }
                                 }
@@ -571,33 +744,33 @@ export component AppWindow inherits Window {
                                 HorizontalLayout {
                                     spacing: 6px;
                                     Text {
-                                        text: "档位";
+                                        text: root.text.speed-gears;
                                         color: #a8987a;
                                         font-size: 11px;
                                         vertical-alignment: center;
                                     }
                                     GoldButton {
-                                        label: "G1 1.0×";
+                                        label: root.text.gear1-label;
                                         compact: true;
                                         clicked => { root.preset-requested(0); }
                                     }
                                     GoldButton {
-                                        label: "G2 2.0×";
+                                        label: root.text.gear2-label;
                                         compact: true;
                                         clicked => { root.preset-requested(1); }
                                     }
                                     GoldButton {
-                                        label: "G3 5.0×";
+                                        label: root.text.gear3-label;
                                         compact: true;
                                         clicked => { root.preset-requested(2); }
                                     }
                                     GoldButton {
-                                        label: "G4 10×";
+                                        label: root.text.gear4-label;
                                         compact: true;
                                         clicked => { root.preset-requested(3); }
                                     }
                                     GoldButton {
-                                        label: "G5 100×";
+                                        label: root.text.gear5-label;
                                         compact: true;
                                         clicked => { root.preset-requested(4); }
                                     }
@@ -655,7 +828,7 @@ export component AppWindow inherits Window {
                                     HorizontalLayout {
                                         height: 26px;
                                         Text {
-                                            text: "系统进程";
+                                            text: root.text.process-title;
                                             color: #e6dcc8;
                                             font-size: 13px;
                                             font-weight: 600;
@@ -674,6 +847,7 @@ export component AppWindow inherits Window {
 
                                     SearchInput {
                                         text <=> root.search-text;
+                                        placeholder: root.text.process-search;
                                         edited(text) => { root.search-edited(text); }
                                     }
 
@@ -681,13 +855,13 @@ export component AppWindow inherits Window {
                                         height: 24px;
                                         spacing: 6px;
                                         GoldButton {
-                                            label: "Asura";
+                                            label: root.text.process-asura;
                                             compact: true;
                                             active: root.asura-active;
                                             clicked => { root.asura-toggled(); }
                                         }
                                         GoldButton {
-                                            label: "仅显示 32 位";
+                                            label: root.text.process-only32;
                                             compact: true;
                                             active: root.only-32-bit;
                                             clicked => { root.only-32-bit-toggled(); }
@@ -704,26 +878,26 @@ export component AppWindow inherits Window {
                                         spacing: 6px;
                                         Text {
                                             width: 44px;
-                                            text: "PID";
+                                            text: root.text.process-col-pid;
                                             color: #786c5c;
                                             font-size: 10px;
                                         }
                                         Text {
                                             horizontal-stretch: 1;
-                                            text: "进程名称";
+                                            text: root.text.process-col-name;
                                             color: #786c5c;
                                             font-size: 10px;
                                         }
                                         Text {
                                             width: 34px;
-                                            text: "架构";
+                                            text: root.text.process-col-arch;
                                             color: #786c5c;
                                             font-size: 10px;
                                             horizontal-alignment: center;
                                         }
                                         Text {
                                             width: 104px;
-                                            text: "加速";
+                                            text: root.text.process-col-enable;
                                             color: #786c5c;
                                             font-size: 10px;
                                             horizontal-alignment: center;
@@ -842,7 +1016,7 @@ export component AppWindow inherits Window {
                                                         }
                                                         Text {
                                                             horizontal-stretch: 1;
-                                                            text: "仅支持 32 位";
+                                                            text: root.text.process-unsupported64;
                                                             color: #bd786f;
                                                             font-size: 9px;
                                                             vertical-alignment: center;
@@ -857,7 +1031,7 @@ export component AppWindow inherits Window {
 
                                     if root.processes.length == 0 : Text {
                                         vertical-stretch: 1;
-                                        text: root.loading-processes ? "正在加载进程列表…" : "无匹配进程";
+                                        text: root.loading-processes ? root.text.process-loading : root.text.process-no-results;
                                         color: #786c5c;
                                         font-size: 12px;
                                         horizontal-alignment: center;
@@ -887,7 +1061,7 @@ export component AppWindow inherits Window {
                                     y: 0;
                                     width: parent.width - 32px;
                                     height: parent.height;
-                                    text: "请在左侧列表中选择一个进程查看详情";
+                                    text: root.text.detail-no-selection;
                                     color: #786c5c;
                                     font-size: 12px;
                                     horizontal-alignment: center;
@@ -953,22 +1127,22 @@ export component AppWindow inherits Window {
                                         background: rgba(201, 169, 110, 0.18);
                                     }
 
-                                    DetailLine { label: "内存占用"; value: root.detail-memory; }
-                                    DetailLine { label: "可执行路径"; value: root.detail-path; }
+                                    DetailLine { label: root.text.detail-memory; value: root.detail-memory; }
+                                    DetailLine { label: root.text.detail-exe-path; value: root.detail-path; }
                                     DetailLine {
-                                        label: "管理员";
+                                        label: root.text.detail-admin;
                                         value: root.detail-admin-text;
                                         value-color: root.detail-admin-color;
                                     }
                                     DetailLine {
-                                        label: "加速状态";
+                                        label: root.text.detail-speed-status;
                                         value: root.detail-state-text;
                                         value-color: root.detail-state-color;
                                     }
-                                    DetailLine { label: "注入状态"; value: root.detail-injected-text; }
+                                    DetailLine { label: root.text.detail-injected; value: root.detail-injected-text; }
 
                                     if root.detail-error != "" : Text {
-                                        text: "最近错误：" + root.detail-error;
+                                        text: root.text.detail-last-error-prefix + root.detail-error;
                                         color: #df8f83;
                                         font-size: 10px;
                                         wrap: word-wrap;
@@ -1025,19 +1199,19 @@ export component AppWindow inherits Window {
                                         }
                                         Text {
                                             horizontal-stretch: 1.5;
-                                            text: "路径";
+                                            text: root.text.detail-module-path;
                                             color: #786c5c;
                                             font-size: 9px;
                                         }
                                         Text {
                                             width: 60px;
-                                            text: "基址";
+                                            text: root.text.detail-module-base;
                                             color: #786c5c;
                                             font-size: 9px;
                                         }
                                         Text {
                                             width: 42px;
-                                            text: "大小";
+                                            text: root.text.detail-module-size;
                                             color: #786c5c;
                                             font-size: 9px;
                                             horizontal-alignment: right;
@@ -1105,39 +1279,346 @@ export component AppWindow inherits Window {
 
                     VerticalLayout {
                         padding: 18px;
-                        spacing: 12px;
+                        spacing: 10px;
 
                         Text {
-                            text: "设置";
+                            text: root.text.settings-title;
                             color: #e6dcc8;
                             font-size: 20px;
                             font-weight: 700;
                         }
                         Text {
-                            text: "全局热键、系统托盘、开机自启与语言切换将在下一阶段启用。";
+                            text: root.text.settings-subtitle;
                             color: #a8987a;
                             font-size: 12px;
                             wrap: word-wrap;
                         }
-                        Rectangle {
+
+                        if root.notice-message != "" : Rectangle {
                             horizontal-stretch: 1;
-                            height: 210px;
-                            border-radius: 7px;
+                            height: 30px;
+                            border-radius: 4px;
                             border-width: 1px;
-                            border-color: #30271f;
-                            background: #181412;
-                            VerticalLayout {
-                                padding: 14px;
-                                spacing: 10px;
-                                Text { text: "全局热键"; color: #d8c7a7; font-size: 13px; font-weight: 600; }
-                                Text { text: "速度微调、重置与 G1–G5 快捷键"; color: #8f816d; font-size: 11px; }
-                                Text { text: "系统托盘与开机自启"; color: #d8c7a7; font-size: 13px; font-weight: 600; }
-                                Text { text: "托盘菜单、关闭行为和 Windows 启动项"; color: #8f816d; font-size: 11px; }
-                                Text { text: "界面语言"; color: #d8c7a7; font-size: 13px; font-weight: 600; }
-                                Text { text: "简体中文、繁體中文、English、日本語等 7 种语言"; color: #8f816d; font-size: 11px; }
+                            border-color: root.notice-is-error ? #8b1a1a : #6f5b36;
+                            background: root.notice-is-error ? #2a1212 : #221c12;
+                            Text {
+                                x: 10px;
+                                width: parent.width - 20px;
+                                height: parent.height;
+                                text: root.notice-message;
+                                color: root.notice-is-error ? #edb5aa : #d8c7a7;
+                                font-size: 11px;
+                                vertical-alignment: center;
+                                overflow: elide;
                             }
                         }
-                        Rectangle { vertical-stretch: 1; }
+
+                        ScrollView {
+                            vertical-stretch: 1;
+                            horizontal-scrollbar-policy: ScrollBarPolicy.always-off;
+
+                            Rectangle {
+                                width: parent.width;
+                                height: settings-content.preferred-height;
+                                background: transparent;
+
+                                settings-content := VerticalLayout {
+                                    width: parent.width;
+                                    padding-right: 14px;
+                                    spacing: 12px;
+
+                                    Rectangle {
+                                        border-radius: 7px;
+                                        border-width: 1px;
+                                        border-color: #30271f;
+                                        background: #181412;
+
+                                        VerticalLayout {
+                                            padding: 14px;
+                                            spacing: 7px;
+
+                                            Text {
+                                                text: root.text.settings-speed-shortcuts;
+                                                color: #d8c7a7;
+                                                font-size: 13px;
+                                                font-weight: 600;
+                                            }
+
+                                            HorizontalLayout {
+                                                height: 34px;
+                                                spacing: 8px;
+                                                Text {
+                                                    width: 108px;
+                                                    text: root.text.settings-increase;
+                                                    color: #c9b99d;
+                                                    font-size: 11px;
+                                                    vertical-alignment: center;
+                                                }
+                                                ShortcutCapture {
+                                                    horizontal-stretch: 1;
+                                                    action: 0;
+                                                    value: root.increase-shortcut;
+                                                    not-set-label: root.text.shortcut-not-set;
+                                                    placeholder: root.text.shortcut-press;
+                                                    capture-label: root.text.settings-capture;
+                                                    clear-label: root.text.settings-clear;
+                                                    captured(action, text, ctrl, shift, alt, meta) => {
+                                                        return root.shortcut-captured(action, text, ctrl, shift, alt, meta);
+                                                    }
+                                                    cleared(action) => { root.shortcut-cleared(action); }
+                                                }
+                                                Text {
+                                                    width: 38px;
+                                                    text: root.text.settings-step;
+                                                    color: #8f816d;
+                                                    font-size: 10px;
+                                                    vertical-alignment: center;
+                                                }
+                                                GoldButton {
+                                                    width: 30px;
+                                                    compact: true;
+                                                    label: "−";
+                                                    clicked => { root.speed-step-adjusted(0, false); }
+                                                }
+                                                Text {
+                                                    width: 34px;
+                                                    text: root.increase-step-text;
+                                                    color: #e6dcc8;
+                                                    font-size: 11px;
+                                                    horizontal-alignment: center;
+                                                    vertical-alignment: center;
+                                                }
+                                                GoldButton {
+                                                    width: 30px;
+                                                    compact: true;
+                                                    label: "+";
+                                                    clicked => { root.speed-step-adjusted(0, true); }
+                                                }
+                                            }
+
+                                            HorizontalLayout {
+                                                height: 34px;
+                                                spacing: 8px;
+                                                Text {
+                                                    width: 108px;
+                                                    text: root.text.settings-decrease;
+                                                    color: #c9b99d;
+                                                    font-size: 11px;
+                                                    vertical-alignment: center;
+                                                }
+                                                ShortcutCapture {
+                                                    horizontal-stretch: 1;
+                                                    action: 1;
+                                                    value: root.decrease-shortcut;
+                                                    not-set-label: root.text.shortcut-not-set;
+                                                    placeholder: root.text.shortcut-press;
+                                                    capture-label: root.text.settings-capture;
+                                                    clear-label: root.text.settings-clear;
+                                                    captured(action, text, ctrl, shift, alt, meta) => {
+                                                        return root.shortcut-captured(action, text, ctrl, shift, alt, meta);
+                                                    }
+                                                    cleared(action) => { root.shortcut-cleared(action); }
+                                                }
+                                                Text {
+                                                    width: 38px;
+                                                    text: root.text.settings-step;
+                                                    color: #8f816d;
+                                                    font-size: 10px;
+                                                    vertical-alignment: center;
+                                                }
+                                                GoldButton {
+                                                    width: 30px;
+                                                    compact: true;
+                                                    label: "−";
+                                                    clicked => { root.speed-step-adjusted(1, false); }
+                                                }
+                                                Text {
+                                                    width: 34px;
+                                                    text: root.decrease-step-text;
+                                                    color: #e6dcc8;
+                                                    font-size: 11px;
+                                                    horizontal-alignment: center;
+                                                    vertical-alignment: center;
+                                                }
+                                                GoldButton {
+                                                    width: 30px;
+                                                    compact: true;
+                                                    label: "+";
+                                                    clicked => { root.speed-step-adjusted(1, true); }
+                                                }
+                                            }
+
+                                            HorizontalLayout {
+                                                height: 34px;
+                                                spacing: 8px;
+                                                Text {
+                                                    width: 108px;
+                                                    text: root.text.settings-reset;
+                                                    color: #c9b99d;
+                                                    font-size: 11px;
+                                                    vertical-alignment: center;
+                                                }
+                                                ShortcutCapture {
+                                                    horizontal-stretch: 1;
+                                                    action: 2;
+                                                    value: root.reset-shortcut;
+                                                    not-set-label: root.text.shortcut-not-set;
+                                                    placeholder: root.text.shortcut-press;
+                                                    capture-label: root.text.settings-capture;
+                                                    clear-label: root.text.settings-clear;
+                                                    captured(action, text, ctrl, shift, alt, meta) => {
+                                                        return root.shortcut-captured(action, text, ctrl, shift, alt, meta);
+                                                    }
+                                                    cleared(action) => { root.shortcut-cleared(action); }
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    Rectangle {
+                                        border-radius: 7px;
+                                        border-width: 1px;
+                                        border-color: #30271f;
+                                        background: #181412;
+
+                                        VerticalLayout {
+                                            padding: 14px;
+                                            spacing: 7px;
+
+                                            Text {
+                                                text: root.text.settings-gears;
+                                                color: #d8c7a7;
+                                                font-size: 13px;
+                                                font-weight: 600;
+                                            }
+
+                                            for gear in [0, 1, 2, 3, 4] : HorizontalLayout {
+                                                height: 34px;
+                                                spacing: 8px;
+                                                Text {
+                                                    width: 108px;
+                                                    text: root.text.settings-gear + " G" + (gear + 1);
+                                                    color: #c9b99d;
+                                                    font-size: 11px;
+                                                    vertical-alignment: center;
+                                                }
+                                                ShortcutCapture {
+                                                    horizontal-stretch: 1;
+                                                    action: gear + 3;
+                                                    value: gear == 0 ? root.gear1-shortcut : (gear == 1 ? root.gear2-shortcut : (gear == 2 ? root.gear3-shortcut : (gear == 3 ? root.gear4-shortcut : root.gear5-shortcut)));
+                                                    not-set-label: root.text.shortcut-not-set;
+                                                    placeholder: root.text.shortcut-press;
+                                                    capture-label: root.text.settings-capture;
+                                                    clear-label: root.text.settings-clear;
+                                                    captured(action, text, ctrl, shift, alt, meta) => {
+                                                        return root.shortcut-captured(action, text, ctrl, shift, alt, meta);
+                                                    }
+                                                    cleared(action) => { root.shortcut-cleared(action); }
+                                                }
+                                                Text {
+                                                    width: 70px;
+                                                    text: root.text.settings-multiplier;
+                                                    color: #8f816d;
+                                                    font-size: 10px;
+                                                    vertical-alignment: center;
+                                                }
+                                                GoldButton {
+                                                    width: 30px;
+                                                    compact: true;
+                                                    label: "−";
+                                                    clicked => { root.gear-speed-adjusted(gear, false); }
+                                                }
+                                                Text {
+                                                    width: 48px;
+                                                    text: gear == 0 ? root.gear1-speed-text : (gear == 1 ? root.gear2-speed-text : (gear == 2 ? root.gear3-speed-text : (gear == 3 ? root.gear4-speed-text : root.gear5-speed-text)));
+                                                    color: #e6dcc8;
+                                                    font-size: 11px;
+                                                    horizontal-alignment: center;
+                                                    vertical-alignment: center;
+                                                }
+                                                GoldButton {
+                                                    width: 30px;
+                                                    compact: true;
+                                                    label: "+";
+                                                    clicked => { root.gear-speed-adjusted(gear, true); }
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    Rectangle {
+                                        border-radius: 7px;
+                                        border-width: 1px;
+                                        border-color: #30271f;
+                                        background: #181412;
+
+                                        VerticalLayout {
+                                            padding: 14px;
+                                            spacing: 9px;
+
+                                            Text {
+                                                text: root.text.settings-general;
+                                                color: #d8c7a7;
+                                                font-size: 13px;
+                                                font-weight: 600;
+                                            }
+
+                                            HorizontalLayout {
+                                                height: 30px;
+                                                spacing: 10px;
+                                                Text {
+                                                    horizontal-stretch: 1;
+                                                    text: root.text.settings-auto-start;
+                                                    color: #c9b99d;
+                                                    font-size: 12px;
+                                                    vertical-alignment: center;
+                                                }
+                                                ToggleSwitch {
+                                                    checked: root.settings-auto-start;
+                                                    toggled => { root.auto-start-toggled(); }
+                                                }
+                                            }
+
+                                            HorizontalLayout {
+                                                height: 30px;
+                                                spacing: 10px;
+                                                Text {
+                                                    horizontal-stretch: 1;
+                                                    text: root.text.settings-always-on-top;
+                                                    color: #c9b99d;
+                                                    font-size: 12px;
+                                                    vertical-alignment: center;
+                                                }
+                                                ToggleSwitch {
+                                                    checked: root.settings-always-on-top;
+                                                    toggled => { root.always-on-top-toggled(); }
+                                                }
+                                            }
+
+                                            HorizontalLayout {
+                                                height: 34px;
+                                                spacing: 10px;
+                                                Text {
+                                                    horizontal-stretch: 1;
+                                                    text: root.text.settings-language;
+                                                    color: #c9b99d;
+                                                    font-size: 12px;
+                                                    vertical-alignment: center;
+                                                }
+                                                ComboBox {
+                                                    width: 190px;
+                                                    model: ["简体中文", "繁體中文", "日本語", "한국어", "Deutsch", "Français", "English"];
+                                                    current-index <=> root.language-index;
+                                                    selected(value) => {
+                                                        root.language-selected(root.language-index);
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
 
@@ -1171,14 +1652,14 @@ export component AppWindow inherits Window {
                                 }
                             }
                             Text {
-                                text: "斗战神游戏加速器";
+                                text: root.text.about-title;
                                 color: #c9a96e;
                                 font-size: 20px;
                                 font-weight: 700;
                                 horizontal-alignment: center;
                             }
                             Text {
-                                text: "DzsSpeedy 通过 32 位进程内直注与共享内存，提供轻量、可感知的系统加速控制。";
+                                text: root.text.about-description;
                                 color: #a8987a;
                                 font-size: 11px;
                                 horizontal-alignment: center;
@@ -1188,10 +1669,10 @@ export component AppWindow inherits Window {
                                 height: 1px;
                                 background: rgba(201, 169, 110, 0.18);
                             }
-                            DetailLine { label: "作者"; value: "wangneal"; }
-                            DetailLine { label: "协议"; value: "GPL v3"; }
-                            DetailLine { label: "版本"; value: "v0.1.11"; }
-                            DetailLine { label: "系统"; value: root.os-version; }
+                            DetailLine { label: root.text.about-author; value: "wangneal"; }
+                            DetailLine { label: root.text.about-license; value: "GPL v3"; }
+                            DetailLine { label: root.text.about-version; value: "v0.1.11"; }
+                            DetailLine { label: root.text.about-system; value: root.os-version; }
                             Rectangle {
                                 height: 34px;
                                 border-radius: 4px;
