@@ -15,10 +15,10 @@ use dzs_app::model::{
     clamp_speed, filter_processes, nudge_speed, sort_modules, to_slider, to_speed, ModuleSort,
     ProcessFilter, ProcessIdentity, TargetTracker,
 };
-use dzs_app::settings::{default_settings_path, load_settings, save_settings, SettingsState};
+use dzs_app::settings::{default_settings_path, load_settings_report, save_settings, SettingsState};
 use dzs_app::shortcut::{parse_shortcut, shortcut_from_key_press};
 use dzs_core::{
-    enumerate_modules, enumerate_processes_full, get_process_icon_rgba, get_system_stats,
+    enumerate_modules, enumerate_processes_fast, enumerate_processes_full, get_process_icon_rgba, get_system_stats,
     process_start_time, Controller, InjectError, ModuleInfo, ProcessIcon, ProcessInfo, TargetState,
 };
 use global_hotkey::{GlobalHotKeyEvent, GlobalHotKeyManager, HotKeyState};
@@ -26,6 +26,7 @@ use muda::{Menu, MenuEvent, MenuId, MenuItem};
 use slint::{
     Color, ComponentHandle, Image, ModelRc, Rgba8Pixel, SharedPixelBuffer, VecModel, Weak,
 };
+use slint::winit_030::{winit, WinitWindowAccessor};
 use tray_icon::{Icon, MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
 use windows::core::w;
 use windows::Win32::UI::Shell::ShellExecuteW;
@@ -57,7 +58,7 @@ struct SharedState {
 }
 
 struct AppContext {
-    controller: Arc<Controller>,
+    controller: Option<Arc<Controller>>,
     state: Mutex<SharedState>,
     settings_path: PathBuf,
 }
@@ -150,10 +151,13 @@ struct TrayUi {
 
 pub fn run() -> Result<(), String> {
     let settings_path = default_settings_path();
-    let loaded_settings = load_settings(&settings_path);
+    let (loaded_settings, settings_load_warning) = load_settings_report(&settings_path);
     let mut settings = loaded_settings.clone();
     let initial_language = Language::parse(&settings.language);
     let mut startup_notices = Vec::new();
+    if let Some(warning) = settings_load_warning {
+        startup_notices.push(warning);
+    }
 
     match autostart::is_enabled() {
         Ok(actual) => {
@@ -176,19 +180,35 @@ pub fn run() -> Result<(), String> {
     }
 
     let initial_speed = clamp_speed(settings.speed);
-    let controller = Arc::new(
-        Controller::from_default_dll().unwrap_or_else(|_| Controller::new("speedpatch32.dll")),
-    );
-    let speed_error = controller.set_speed(initial_speed).err().map(|error| {
-        translate_format(
-            initial_language,
-            "errors.setSpeed",
-            &[
-                ("speed", &format!("{initial_speed:.3}")),
-                ("error", &error.to_string()),
-            ],
-        )
-    });
+    let controller = match Controller::from_default_dll() {
+        Ok(controller) => Some(Arc::new(controller)),
+        Err(error) => {
+            startup_notices.push(
+                translate_format(
+                    initial_language,
+                    "errors.setSpeed",
+                    &[
+                        ("speed", &format!("{initial_speed:.3}")),
+                        ("error", &error.to_string()),
+                    ],
+                ),
+            );
+            None
+        }
+    };
+    let initial_error_message = match &controller {
+        Some(controller) => controller.set_speed(initial_speed).err().map(|error| {
+            translate_format(
+                initial_language,
+                "errors.setSpeed",
+                &[
+                    ("speed", &format!("{initial_speed:.3}")),
+                    ("error", &error.to_string()),
+                ],
+            )
+        }),
+        None => startup_notices.first().cloned(),
+    };
     let context = Arc::new(AppContext {
         controller,
         state: Mutex::new(SharedState {
@@ -203,7 +223,7 @@ pub fn run() -> Result<(), String> {
             module_sort: None,
             speed: initial_speed,
             loading: true,
-            error_message: speed_error,
+            error_message: initial_error_message,
             settings,
             notice_message: startup_notices.first().cloned(),
             notice_is_error: !startup_notices.is_empty(),
@@ -263,10 +283,17 @@ pub fn run() -> Result<(), String> {
     stop.store(true, Ordering::Relaxed);
     let _ = control_tx.send(ControlCommand::Shutdown);
     let _ = module_tx.send(ModuleRequest::Shutdown);
-    for worker in workers {
+    let mut iter = workers.into_iter();
+    let stats = iter.next();
+    let process = iter.next();
+    let control = iter.next();
+    let module = iter.next();
+    for worker in [control, module, stats, process].into_iter().flatten() {
         let _ = worker.join();
     }
-    context.controller.shutdown();
+    if let Some(controller) = &context.controller {
+        controller.shutdown();
+    }
 
     run_result
 }
@@ -467,6 +494,34 @@ fn install_callbacks(
     }
 
     {
+        let weak = weak.clone();
+        ui.on_resize_border_requested(move |direction| {
+            let Some(ui) = weak.upgrade() else {
+                return;
+            };
+            if ui.window().is_maximized() {
+                return;
+            }
+            let resize_direction = match direction.as_str() {
+                "n" => winit::window::ResizeDirection::North,
+                "s" => winit::window::ResizeDirection::South,
+                "e" => winit::window::ResizeDirection::East,
+                "w" => winit::window::ResizeDirection::West,
+                "ne" => winit::window::ResizeDirection::NorthEast,
+                "nw" => winit::window::ResizeDirection::NorthWest,
+                "se" => winit::window::ResizeDirection::SouthEast,
+                "sw" => winit::window::ResizeDirection::SouthWest,
+                _ => return,
+            };
+            ui.window().with_winit_window(|window| {
+                if !window.is_maximized() {
+                    let _ = window.drag_resize_window(resize_direction);
+                }
+            });
+        });
+    }
+
+    {
         let context = context.clone();
         let weak = weak.clone();
         let tray_ui = tray_ui.clone();
@@ -572,7 +627,12 @@ fn install_callbacks(
         ui.on_gear_speed_adjusted(move |gear, increase| {
             let changed = {
                 let mut state = context.lock();
-                let field = gear_speed_mut(&mut state.settings, gear.max(0) as usize);
+                let Ok(index) = usize::try_from(gear) else {
+                    return;
+                };
+                let Some(field) = gear_speed_mut(&mut state.settings, index) else {
+                    return;
+                };
                 let current = *field;
                 let delta = if current >= 100.0 {
                     10.0
@@ -906,7 +966,6 @@ fn install_event_timer(
                 match event.id().0.as_str() {
                     TRAY_SHOW_ID => toggle_window(&ui, &context, &tray_ui),
                     TRAY_QUIT_ID => {
-                        context.controller.shutdown();
                         stop.store(true, Ordering::SeqCst);
                         let _ = control_tx.send(ControlCommand::Shutdown);
                         let _ = module_tx.send(ModuleRequest::Shutdown);
@@ -1334,13 +1393,14 @@ fn gear_speed(settings: &SettingsState, index: usize) -> f64 {
     }
 }
 
-fn gear_speed_mut(settings: &mut SettingsState, index: usize) -> &mut f64 {
+fn gear_speed_mut(settings: &mut SettingsState, index: usize) -> Option<&mut f64> {
     match index {
-        0 => &mut settings.gear1_speed,
-        1 => &mut settings.gear2_speed,
-        2 => &mut settings.gear3_speed,
-        3 => &mut settings.gear4_speed,
-        _ => &mut settings.gear5_speed,
+        0 => Some(&mut settings.gear1_speed),
+        1 => Some(&mut settings.gear2_speed),
+        2 => Some(&mut settings.gear3_speed),
+        3 => Some(&mut settings.gear4_speed),
+        4 => Some(&mut settings.gear5_speed),
+        _ => None,
     }
 }
 
@@ -1359,6 +1419,7 @@ fn schedule_refresh(context: Arc<AppContext>, weak: Weak<AppWindow>) {
 }
 
 fn render_ui(ui: &AppWindow, context: &AppContext) {
+    ui.set_app_version(format!("v{}", env!("CARGO_PKG_VERSION")).into());
     let state = context.lock();
     let language = Language::parse(&state.settings.language);
     ui.set_loading_processes(state.loading);
@@ -1678,8 +1739,14 @@ fn spawn_process_worker(
     stop: Arc<AtomicBool>,
 ) -> JoinHandle<()> {
     thread::spawn(move || {
+        let mut full_refresh_due = true;
         while !stop.load(Ordering::Relaxed) {
-            let processes = enumerate_processes_full();
+            let processes = if full_refresh_due {
+                enumerate_processes_full()
+            } else {
+                enumerate_processes_fast()
+            };
+            full_refresh_due = !full_refresh_due;
             let identities = processes
                 .iter()
                 .map(ProcessIdentity::from_info)
@@ -1768,10 +1835,13 @@ fn spawn_control_worker(
 ) -> JoinHandle<()> {
     thread::spawn(move || {
         let mut last_poll = Instant::now();
-        while !stop.load(Ordering::Relaxed) {
+        while !stop.load(Ordering::SeqCst) {
             match receiver.recv_timeout(Duration::from_millis(200)) {
-                Ok(ControlCommand::SetSpeed(speed)) => {
-                    match context.controller.set_speed(speed) {
+                Ok(ControlCommand::SetSpeed(speed)) if !stop.load(Ordering::SeqCst) => {
+                    let Some(controller) = &context.controller else {
+                        continue;
+                    };
+                    match controller.set_speed(speed) {
                         Ok(()) => context.lock().error_message = None,
                         Err(error) => {
                             let language = current_language(&context);
@@ -1788,18 +1858,19 @@ fn spawn_control_worker(
                     }
                     schedule_refresh(context.clone(), weak.clone());
                 }
-                Ok(ControlCommand::Enable(pid)) => {
+                Ok(ControlCommand::Enable(pid)) if !stop.load(Ordering::SeqCst) => {
                     handle_enable(&context, &weak, pid);
                 }
-                Ok(ControlCommand::Disable(pid)) => {
+                Ok(ControlCommand::Disable(pid)) if !stop.load(Ordering::SeqCst) => {
                     handle_disable(&context, &weak, pid);
                 }
                 Ok(ControlCommand::Shutdown) => break,
                 Err(RecvTimeoutError::Timeout) => {}
                 Err(RecvTimeoutError::Disconnected) => break,
+                Ok(ControlCommand::SetSpeed(_)) | Ok(ControlCommand::Enable(_)) | Ok(ControlCommand::Disable(_)) => {}
             }
 
-            if last_poll.elapsed() >= Duration::from_secs(1) {
+            if last_poll.elapsed() >= Duration::from_secs(1) && !stop.load(Ordering::SeqCst) {
                 poll_targets(&context, &weak);
                 last_poll = Instant::now();
             }
@@ -1837,10 +1908,13 @@ fn handle_enable(context: &Arc<AppContext>, weak: &Weak<AppWindow>, pid: u32) {
     }
     schedule_refresh(context.clone(), weak.clone());
 
-    let result: Result<(), InjectError> = match context.controller.inject(pid) {
+    let Some(controller) = &context.controller else {
+        return;
+    };
+    let result: Result<(), InjectError> = match controller.inject(pid) {
         Ok(_) => {
             if identity_still_current(context, &identity) {
-                context.controller.enable(pid)
+                controller.enable(pid)
             } else {
                 remove_stale_target(context, pid, &identity, weak);
                 return;
@@ -1850,10 +1924,9 @@ fn handle_enable(context: &Arc<AppContext>, weak: &Weak<AppWindow>, pid: u32) {
     };
     let current = identity_still_current(context, &identity);
     let final_state = match result {
-        Ok(()) if current => context
-            .controller
+        Ok(()) if current => controller
             .status(pid)
-            .unwrap_or(TargetState::Enabled),
+            .unwrap_or_else(|error| TargetState::Failed(error.to_string())),
         Ok(()) => TargetState::NotInjected,
         Err(error) => TargetState::Failed(error.to_string()),
     };
@@ -1897,13 +1970,15 @@ fn handle_disable(context: &Arc<AppContext>, weak: &Weak<AppWindow>, pid: u32) {
     }
     schedule_refresh(context.clone(), weak.clone());
 
-    let result = context.controller.disable(pid);
+    let Some(controller) = &context.controller else {
+        return;
+    };
+    let result = controller.disable(pid);
     let current = identity_still_current(context, &identity);
     let final_state = match result {
-        Ok(()) if current => context
-            .controller
+        Ok(()) if current => controller
             .status(pid)
-            .unwrap_or(TargetState::Disabled),
+            .unwrap_or_else(|error| TargetState::Failed(error.to_string())),
         Ok(()) => TargetState::NotInjected,
         Err(error) => TargetState::Failed(error.to_string()),
     };
@@ -1930,6 +2005,9 @@ fn handle_disable(context: &Arc<AppContext>, weak: &Weak<AppWindow>, pid: u32) {
 }
 
 fn poll_targets(context: &Arc<AppContext>, weak: &Weak<AppWindow>) {
+    let Some(controller) = &context.controller else {
+        return;
+    };
     let active = {
         let state = context.lock();
         state
@@ -1948,8 +2026,7 @@ fn poll_targets(context: &Arc<AppContext>, weak: &Weak<AppWindow>) {
             continue;
         }
         let before = context.lock().targets.state(pid).cloned();
-        let observed = context
-            .controller
+        let observed = controller
             .status(pid)
             .unwrap_or_else(|error| TargetState::Failed(error.to_string()));
         let mut state = context.lock();

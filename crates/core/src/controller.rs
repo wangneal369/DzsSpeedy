@@ -9,7 +9,7 @@
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 use windows::core::{s, HRESULT, PCWSTR};
@@ -42,6 +42,7 @@ use crate::shared::{self, Handshake, RawState};
 use crate::winutil::to_wide;
 
 const HOOK_WAIT: Duration = Duration::from_secs(15);
+const DEFAULT_SPEED: f64 = 1.0;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TargetState {
@@ -162,6 +163,12 @@ pub struct Controller {
     dll_path: PathBuf,
     tracked: Mutex<HashSet<u32>>,
     shut_down: Mutex<bool>,
+    speed_state: Mutex<SpeedState>,
+}
+
+struct SpeedState {
+    factor: f64,
+    mapping: Option<shared::SpeedMapping>,
 }
 
 impl Controller {
@@ -170,13 +177,17 @@ impl Controller {
             dll_path: dll_path.into(),
             tracked: Mutex::new(HashSet::new()),
             shut_down: Mutex::new(false),
+            speed_state: Mutex::new(SpeedState {
+                factor: DEFAULT_SPEED,
+                mapping: None,
+            }),
         }
     }
 
-    /// speedpatch32.dll next to the test binary, or the path the build recorded.
+    /// speedpatch32.dll next to the executable, or the path the build recorded.
     pub fn from_default_dll() -> Result<Self, InjectError> {
         let path = default_dll_path().ok_or_else(|| {
-            InjectError::Failed("speedpatch32.dll was not found next to the test or at SPEEDPATCH32_DLL".into())
+            InjectError::Failed("speedpatch32.dll was not found next to the executable or build output".into())
         })?;
         Ok(Self::new(path))
     }
@@ -213,7 +224,15 @@ impl Controller {
 
         self.track(pid);
         match self.inject_hook(pid) {
-            Ok(state) => Ok(state),
+            Ok(state) => {
+                if self.is_shut_down() {
+                    shared::write_enabled(pid, false).map_err(InjectError::Failed)?;
+                    return Ok(TargetState::Disabled);
+                }
+                let factor = self.current_speed_factor();
+                self.apply_speed_to_loaded_module(factor)?;
+                Ok(state)
+            }
             Err(error) => {
                 self.untrack(pid);
                 Err(error)
@@ -223,10 +242,37 @@ impl Controller {
 
     pub fn set_speed(&self, factor: f64) -> Result<(), InjectError> {
         self.ensure_live()?;
-        shared::write_speed(factor).map_err(InjectError::Failed)?;
-        // speedpatch32.dll reads `factor` from its shared PE section, not from
-        // the file mapping. SP_SetSpeed in this process updates that section
-        // for every process that has the same DLL loaded.
+        {
+            let mut state = self.lock_speed_state()?;
+            if state.mapping.is_none() {
+                state.mapping = Some(
+                    shared::SpeedMapping::open_or_create(factor).map_err(InjectError::Failed)?,
+                );
+            }
+            state.mapping.as_ref().unwrap().write(factor).map_err(InjectError::Failed)?;
+            state.factor = factor;
+        }
+        self.apply_speed_to_loaded_module(factor)
+    }
+
+    pub fn get_speed(&self) -> Option<f64> {
+        let state = self.speed_state.lock().ok()?;
+        state.mapping.as_ref()?.read()
+    }
+
+    pub fn enable(&self, pid: u32) -> Result<(), InjectError> {
+        self.ensure_live()?;
+        shared::write_enabled(pid, true).map_err(InjectError::Failed)?;
+        self.track(pid);
+        if self.is_shut_down() {
+            let _ = shared::write_enabled(pid, false);
+            return Err(InjectError::Failed("controller is shut down".into()));
+        }
+        let factor = self.current_speed_factor();
+        self.apply_speed_to_loaded_module(factor)
+    }
+
+    fn apply_speed_to_loaded_module(&self, factor: f64) -> Result<(), InjectError> {
         let wide = to_wide(&self.dll_path.to_string_lossy());
         unsafe {
             let module = LoadLibraryW(PCWSTR::from_raw(wide.as_ptr())).map_err(|error| {
@@ -243,17 +289,6 @@ impl Controller {
             let _ = FreeLibrary(module);
             applied
         }
-    }
-
-    pub fn get_speed(&self) -> Option<f64> {
-        shared::read_speed()
-    }
-
-    pub fn enable(&self, pid: u32) -> Result<(), InjectError> {
-        self.ensure_live()?;
-        shared::write_enabled(pid, true).map_err(InjectError::Failed)?;
-        self.track(pid);
-        Ok(())
     }
 
     pub fn disable(&self, pid: u32) -> Result<(), InjectError> {
@@ -295,8 +330,29 @@ impl Controller {
         }
     }
 
+    fn is_shut_down(&self) -> bool {
+        self.shut_down.lock().map(|flag| *flag).unwrap_or(true)
+    }
+
+    fn lock_speed_state(&self) -> Result<MutexGuard<'_, SpeedState>, InjectError> {
+        self.speed_state
+            .lock()
+            .map_err(|_| InjectError::Failed("controller speed lock is poisoned".into()))
+    }
+
+    fn current_speed_factor(&self) -> f64 {
+        self.speed_state
+            .lock()
+            .map(|state| state.factor)
+            .unwrap_or(DEFAULT_SPEED)
+    }
+
     fn track(&self, pid: u32) {
         if let Ok(mut set) = self.tracked.lock() {
+            if self.is_shut_down() {
+                let _ = shared::write_enabled(pid, false);
+                return;
+            }
             set.insert(pid);
         }
     }

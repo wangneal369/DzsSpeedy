@@ -25,6 +25,7 @@ slint = { version = "=1.18.1", default-features = false, features = [
     "software-renderer-systemfonts",
     "image-default-formats",
     "compat-1-2",
+    "unstable-winit-030",
 ] }
 tray-icon = { version = "0.27", default-features = false }
 windows = { version = "0.58", features = [

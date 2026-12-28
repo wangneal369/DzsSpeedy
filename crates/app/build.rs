@@ -4,9 +4,9 @@ use std::path::PathBuf;
 
 fn main() {
     println!("cargo:rerun-if-changed=ui/app.slint");
-    println!("cargo:rerun-if-changed=../../../assets/icons/icon.png");
-    println!("cargo:rerun-if-changed=../../../assets/icons/icon.ico");
-    println!("cargo:rerun-if-changed=../../../installer/app.manifest");
+    println!("cargo:rerun-if-changed=../../assets/icons/icon.png");
+    println!("cargo:rerun-if-changed=../../assets/icons/icon.ico");
+    println!("cargo:rerun-if-changed=../../installer/app.manifest");
 
     slint_build::compile_with_config(
         "ui/app.slint",

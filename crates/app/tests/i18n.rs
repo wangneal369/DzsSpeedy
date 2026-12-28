@@ -62,15 +62,22 @@ fn every_app_used_key_resolves_in_every_locale() {
     for language in SUPPORTED_LANGUAGES {
         let json = locale_json(language).unwrap();
         assert!(!json.trim().is_empty());
+        let mut flat = BTreeMap::new();
+        let root: Value = serde_json::from_str(json).unwrap();
+        flatten("", &root, &mut flat);
         for key in keys {
+            assert!(flat.contains_key(*key), "key {key} missing in parsed {} JSON", language.code());
             let value = translate(language, key);
-            assert!(
-                !value.trim().is_empty(),
-                "missing {} in {}",
-                key,
-                language.code()
-            );
+            assert_ne!(value, "???", "translate({key}) returned ??? for {}", language.code());
+            assert_eq!(Some(value), flat.get(*key).map(String::as_str), "mismatch for {key} in {}", language.code());
         }
+    }
+}
+
+#[test]
+fn unknown_key_returns_question_mark_placeholder() {
+    for language in SUPPORTED_LANGUAGES {
+        assert_eq!(translate(language, "totally.unknown.missing.key"), "???");
     }
 }
 

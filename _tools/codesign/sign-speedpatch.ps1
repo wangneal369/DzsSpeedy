@@ -12,9 +12,13 @@
 param(
     [string[]]$Dll,
     [int]$Years = 10,
-    [string]$OutDir = 'D:\DzsSpeedy\_tools\codesign'
+    [string]$OutDir = 'D:\DzsSpeedy\_tools\codesign',
+    [string]$PfxPassword = $env:DZSSPEED_SIGN_PASS
 )
 $ErrorActionPreference = 'Stop'
+if ([string]::IsNullOrWhiteSpace($PfxPassword)) {
+    throw "PFX password is required. Pass -PfxPassword or set the DZSSPEED_SIGN_PASS environment variable."
+}
 
 if (-not $Dll -or $Dll.Count -eq 0) {
     $repoRoot = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
@@ -24,7 +28,7 @@ if (-not $Dll -or $Dll.Count -eq 0) {
 New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
 $rootName = 'DzsSpeedy Root CA'
 $signName = 'DzsSpeedy Code Signing'
-$pfxPass = 'DzsSpeedySign2026!'
+$pfxPass = $PfxPassword
 
 # 1. Root CA (self-signed, trusted via LocalMachine\Root import)
 $root = Get-ChildItem Cert:\CurrentUser\My | Where-Object { $_.Subject -eq "CN=$rootName" } | Select-Object -First 1

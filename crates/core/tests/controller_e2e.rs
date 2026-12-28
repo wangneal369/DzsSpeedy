@@ -10,8 +10,8 @@ use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
 use dzs_core::{
-    enumerate_modules, enumerate_processes_full, get_system_stats, Controller, InjectError,
-    TargetState,
+    enumerate_modules, enumerate_processes_fast, enumerate_processes_full, get_system_stats,
+    Controller, InjectError, TargetState,
 };
 
 fn repo_root() -> PathBuf {
@@ -210,5 +210,46 @@ fn drop_stops_the_speed_change() {
     }
     let stopped = tick_rate(pid);
     assert!(stopped < 1.8, "Drop did not stop the speed change, observed rate {stopped:.2}x");
+    kill(&mut child);
+}
+
+#[test]
+fn speed_set_before_injection_survives_first_inject_and_enable() {
+    let mut child = spawn("fixture32.exe");
+    let pid = child.id();
+    std::thread::sleep(Duration::from_millis(400));
+    let controller = Controller::from_default_dll().expect("speedpatch32.dll");
+
+    controller.set_speed(4.0).expect("pre-injection set_speed(4.0)");
+    assert_eq!(controller.get_speed(), Some(4.0), "get_speed before inject");
+
+    controller.inject(pid).expect("inject fixture32");
+    assert_eq!(controller.get_speed(), Some(4.0), "get_speed after inject");
+    controller.enable(pid).expect("enable fixture32");
+    assert_eq!(controller.get_speed(), Some(4.0), "get_speed after enable");
+
+    let fast = tick_rate(pid);
+    assert!(fast > 2.5, "pre-injection speed 4.0 lost after inject+enable, rate {fast:.2}x");
+
+    controller.shutdown();
+    kill(&mut child);
+}
+
+#[test]
+fn enumerate_processes_fast_finds_live_x86_processes() {
+    let mut child = spawn("fixture32.exe");
+    std::thread::sleep(Duration::from_millis(300));
+    enumerate_processes_full();
+    let fast = enumerate_processes_fast();
+    let mine = fast
+        .iter()
+        .find(|process| process.pid == std::process::id())
+        .expect("self missing from fast enumeration");
+    assert_eq!(mine.arch, "x86");
+    let fixture = fast
+        .iter()
+        .find(|process| process.pid == child.id())
+        .expect("fixture32 missing from fast enumeration");
+    assert_eq!(fixture.arch, "x86");
     kill(&mut child);
 }

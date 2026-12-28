@@ -31,10 +31,11 @@
 #include <shared_mutex>
 #include <sstream>
 #include <vector>
+#include <mutex>
 #pragma comment(lib, "winmm.lib")
 #pragma comment(lib, "advapi32.lib")
 #pragma data_seg("shared")
-static volatile double factor = 1.0;
+__declspec(align(8)) static volatile LONG64 factorBits = 0x3FF0000000000000LL;
 #pragma data_seg()
 #pragma comment(linker, "/section:shared,RWS")
 
@@ -199,6 +200,41 @@ typedef BOOL (WINAPI* SETWAITABLETIMEREX) (
 
 inline VOID shouldUpdateAll();
 
+static double SP_LoadSharedFactorBits()
+{
+    LONG64 bits = InterlockedCompareExchange64(&factorBits, 0, 0);
+    double value = 1.0;
+    memcpy(&value, &bits, sizeof(value));
+    return value;
+}
+
+static void SP_StoreSharedFactorBits(double value)
+{
+    LONG64 bits = 0x3FF0000000000000LL;
+    memcpy(&bits, &value, sizeof(bits));
+    InterlockedExchange64(&factorBits, bits);
+}
+
+static void SP_LoadFactorFromMapping()
+{
+    HANDLE mapHandle = OpenFileMappingW(FILE_MAP_READ, FALSE, L"DzsSpeedy.SpeedFactor");
+    if (mapHandle == NULL)
+    {
+        return;
+    }
+    double* view = static_cast<double*>(MapViewOfFile(mapHandle, FILE_MAP_READ, 0, 0, sizeof(double)));
+    if (view != nullptr)
+    {
+        double value = *view;
+        if (value >= 0.001 && value <= 1000.0)
+        {
+            SP_StoreSharedFactorBits(value);
+        }
+        UnmapViewOfFile(view);
+    }
+    CloseHandle(mapHandle);
+}
+
 static SLEEP realSleep = NULL;
 
 static SLEEPEX realSleepEx = NULL;
@@ -229,12 +265,12 @@ static SETWAITABLETIMEREX realSetWaitableTimerEx = NULL;
 
 SPEEDPATCH_API void SP_SetSpeed(double factor_)
 {
-    factor = factor_;
+    SP_StoreSharedFactorBits(factor_);
 }
 
 SPEEDPATCH_API double SP_GetSpeed()
 {
-    return factor;
+    return SP_LoadSharedFactorBits();
 }
 
 static HANDLE SP_OpenHookCompletionEvent()
@@ -522,7 +558,7 @@ SPEEDPATCH_API BOOL SP_IsEnabledById(DWORD processId)
     return enabled;
 }
 
-void SP_Enable(DWORD processId)
+static void SP_WriteProcessState(DWORD processId, LONG desiredState)
 {
     std::wstring filemapName = GetProcessFileMapName(processId);
     HANDLE hFileMap_ = OpenFileMapping(FILE_MAP_READ | FILE_MAP_WRITE,
@@ -545,39 +581,20 @@ void SP_Enable(DWORD processId)
     }
     if (SP_ReadState(pStatus) != SP_STATE_FAILED)
     {
-        SP_WriteState(pStatus, SP_STATE_ENABLED);
+        SP_WriteState(pStatus, desiredState);
     }
     UnmapViewOfFile(pStatus);
     CloseHandle(hFileMap_);
 }
 
+void SP_Enable(DWORD processId)
+{
+    SP_WriteProcessState(processId, SP_STATE_ENABLED);
+}
+
 void SP_Disable(DWORD processId)
 {
-    std::wstring filemapName = GetProcessFileMapName(processId);
-    HANDLE hFileMap_ = OpenFileMapping(FILE_MAP_READ | FILE_MAP_WRITE,
-                                     FALSE,
-                                     filemapName.c_str()
-                                     );
-    if (hFileMap_ == NULL)
-    {
-        return;
-    }
-    LONG* pStatus = static_cast<LONG*>(MapViewOfFile(hFileMap_,
-                                                     FILE_MAP_READ | FILE_MAP_WRITE,
-                                                     0,
-                                                     0,
-                                                     sizeof(LONG)));
-    if (pStatus == NULL)
-    {
-        CloseHandle(hFileMap_);
-        return;
-    }
-    if (SP_ReadState(pStatus) != SP_STATE_FAILED)
-    {
-        SP_WriteState(pStatus, SP_STATE_DISABLED);
-    }
-    UnmapViewOfFile(pStatus);
-    CloseHandle(hFileMap_);
+    SP_WriteProcessState(processId, SP_STATE_DISABLED);
 }
 
 std::wstring GetCurrentProcessName()
@@ -604,7 +621,7 @@ double SpeedFactor()
 {
     if (SP_IsEnabled())
     {
-        return factor;
+        return SP_LoadSharedFactorBits();
     }
     else
     {
@@ -743,6 +760,19 @@ struct SP_AllocCacheEntry
 static SP_AllocCacheEntry g_allocCache[512] = {};
 static std::atomic<uint64_t> g_pageCache[16384];
 
+static void SP_ClearAudioModuleCaches()
+{
+    for (size_t i = 0; i < 16384; ++i)
+    {
+        g_pageCache[i].store(0, std::memory_order_relaxed);
+    }
+    for (size_t i = 0; i < 512; ++i)
+    {
+        g_allocCache[i].isAudio.store(0, std::memory_order_relaxed);
+        g_allocCache[i].base.store(0, std::memory_order_release);
+    }
+}
+
 static void SP_StorePageCacheEntry(const void* address, bool isAudio)
 {
     uint64_t key = (static_cast<uint64_t>(reinterpret_cast<uintptr_t>(address) >> 12) << 1) | (isAudio ? 1ULL : 0ULL);
@@ -856,7 +886,7 @@ VOID WINAPI DetourSleep(DWORD dwMilliseconds)
         realSleep(dwMilliseconds);
         return;
     }
-    std::shared_lock<std::shared_mutex> lock(mutex);
+    std::unique_lock<std::shared_mutex> lock(mutex);
     realSleep(SP_ScaleSleepDuration(dwMilliseconds));
 }
 
@@ -867,7 +897,7 @@ DWORD WINAPI DetourSleepEx(DWORD dwMilliseconds, BOOL bAlertable)
     {
         return realSleepEx(dwMilliseconds, bAlertable);
     }
-    std::shared_lock<std::shared_mutex> lock(mutex);
+    std::unique_lock<std::shared_mutex> lock(mutex);
     return realSleepEx(SP_ScaleSleepDuration(dwMilliseconds), bAlertable);
 }
 
@@ -876,13 +906,21 @@ UINT_PTR WINAPI DetourSetTimer(HWND      hWnd,
                                UINT      uElapse,
                                TIMERPROC lpTimerFunc)
 {
-    std::shared_lock<std::shared_mutex> lock(mutex);
-    return realSetTimer(
-        hWnd,
-        nIDEvent,
-        uElapse / SpeedFactor(),
-        lpTimerFunc
-        );
+    std::unique_lock<std::shared_mutex> lock(mutex);
+    double speed = SpeedFactor();
+    if (!(speed > 0.0)) speed = 1.0;
+    UINT_PTR scaled = 0;
+    if (uElapse != 0)
+    {
+        double candidate = static_cast<double>(uElapse) / speed;
+        if (!(candidate >= 1.0))
+            scaled = 1;
+        else if (candidate >= static_cast<double>(USER_TIMER_MAXIMUM))
+            scaled = USER_TIMER_MAXIMUM;
+        else
+            scaled = static_cast<UINT_PTR>(candidate);
+    }
+    return realSetTimer(hWnd, nIDEvent, static_cast<UINT>(scaled), lpTimerFunc);
 }
 
 static DWORD baselineKernelTimeGetTime = 0;
@@ -898,7 +936,7 @@ DWORD WINAPI DetourTimeGetTime(VOID)
     {
         return realTimeGetTime();
     }
-    std::shared_lock<std::shared_mutex> lock(mutex);
+    std::unique_lock<std::shared_mutex> lock(mutex);
     if (pre_factor != SpeedFactor())
     {
         pre_factor = SpeedFactor();
@@ -943,7 +981,7 @@ static LONG prevcallDetourGetMessageTime = 0;
 static std::atomic<bool> shouldUpdateGetMessageTime = false;
 LONG WINAPI DetourGetMessageTime(VOID)
 {
-    std::shared_lock<std::shared_mutex> lock(mutex);
+    std::unique_lock<std::shared_mutex> lock(mutex);
     if (pre_factor != SpeedFactor())
     {
         pre_factor = SpeedFactor();
@@ -974,7 +1012,7 @@ DWORD WINAPI DetourGetTickCount(VOID)
     {
         return realGetTickCount();
     }
-    std::shared_lock<std::shared_mutex> lock(mutex);
+    std::unique_lock<std::shared_mutex> lock(mutex);
     if (pre_factor != SpeedFactor())
     {
         pre_factor = SpeedFactor();
@@ -1005,7 +1043,7 @@ ULONGLONG WINAPI DetourGetTickCount64(VOID)
     {
         return realGetTickCount64();
     }
-    std::shared_lock<std::shared_mutex> lock(mutex);
+    std::unique_lock<std::shared_mutex> lock(mutex);
     if (pre_factor != SpeedFactor())
     {
         pre_factor = SpeedFactor();
@@ -1036,7 +1074,7 @@ BOOL WINAPI DetourQueryPerformanceCounter(LARGE_INTEGER* lpPerformanceCount)
     {
         return realQueryPerformanceCounter(lpPerformanceCount);
     }
-    std::shared_lock<std::shared_mutex> lock(mutex);
+    std::unique_lock<std::shared_mutex> lock(mutex);
     if (lpPerformanceCount == NULL)
     {
         return FALSE;
@@ -1072,7 +1110,7 @@ BOOL WINAPI DetourQueryPerformanceCounter(LARGE_INTEGER* lpPerformanceCount)
 static LARGE_INTEGER baselineKernelQueryPerformanceFrequency = { 0 };
 BOOL WINAPI DetourQueryPerformanceFrequency(LARGE_INTEGER* lpFrequency)
 {
-    std::shared_lock<std::shared_mutex> lock(mutex);
+    std::unique_lock<std::shared_mutex> lock(mutex);
     if (lpFrequency == NULL)
     {
         return FALSE;
@@ -1098,7 +1136,7 @@ VOID WINAPI DetourGetSystemTimeAsFileTime(LPFILETIME lpSystemTimeAsFileTime)
         realGetSystemTimeAsFileTime(lpSystemTimeAsFileTime);
         return;
     }
-    std::shared_lock<std::shared_mutex> lock(mutex);
+    std::unique_lock<std::shared_mutex> lock(mutex);
     if (lpSystemTimeAsFileTime == NULL)
     {
         return;
@@ -1152,7 +1190,7 @@ DetourGetSystemTimePreciseAsFileTime(LPFILETIME lpSystemTimeAsFileTime)
         realGetSystemTimePreciseAsFileTime(lpSystemTimeAsFileTime);
         return;
     }
-    std::shared_lock<std::shared_mutex> lock(mutex);
+    std::unique_lock<std::shared_mutex> lock(mutex);
     if (lpSystemTimeAsFileTime == NULL)
     {
         return;
@@ -1264,16 +1302,13 @@ inline VOID shouldUpdateAll()
     shouldUpdateGetSystemTimePreciseAsFileTime = true;
 }
 
-template <typename S, typename T>
-inline DWORD SP_CreateHook(DWORD hookId,
-                           const wchar_t* hookName,
-                           S* pTarget,
-                           S* pDetour,
-                           T** ppOriginal)
+static DWORD SP_CreateHookAddr(DWORD hookId,
+                               const wchar_t* hookName,
+                               LPVOID pTarget,
+                               LPVOID pDetour,
+                               LPVOID* ppOriginal)
 {
-    MH_STATUS status = MH_CreateHook(reinterpret_cast<LPVOID>(pTarget),
-                                     reinterpret_cast<LPVOID>(pDetour),
-                                     reinterpret_cast<LPVOID*>(ppOriginal));
+    MH_STATUS status = MH_CreateHook(pTarget, pDetour, ppOriginal);
     if (status != MH_OK)
     {
         SP_DbgLog(L"MH_CreateHook name=%s target=%p FAILED status=%s",
@@ -1281,6 +1316,21 @@ inline DWORD SP_CreateHook(DWORD hookId,
         return SP_EncodeMhError(SP_INIT_HOOK_CREATE_ERROR, status, hookId);
     }
     return ERROR_SUCCESS;
+}
+
+template <typename S, typename T>
+inline DWORD SP_CreateHook(DWORD hookId,
+                           const wchar_t* hookName,
+                           S* pTarget,
+                           S* pDetour,
+                           T** ppOriginal)
+{
+    return SP_CreateHookAddr(
+        hookId,
+        hookName,
+        reinterpret_cast<LPVOID>(pTarget),
+        reinterpret_cast<LPVOID>(pDetour),
+        reinterpret_cast<LPVOID*>(ppOriginal));
 }
 
 SPEEDPATCH_API DWORD WINAPI SP_Initialize(LPVOID)
@@ -1297,6 +1347,13 @@ SPEEDPATCH_API DWORD WINAPI SP_Initialize(LPVOID)
 
     // Publish INITIALIZING before any potentially slow hook work. The bridge
     // can distinguish this from DISABLED and can cancel enablement on shutdown.
+    {
+        std::unique_lock<std::shared_mutex> lock(mutex);
+        SP_ClearAudioModuleCaches();
+        SP_LoadFactorFromMapping();
+        pre_factor.store(SP_GetSpeed());
+        shouldUpdateAll();
+    }
     if (pState == nullptr)
     {
         SP_Install();
@@ -1367,12 +1424,25 @@ SPEEDPATCH_API DWORD WINAPI SP_Initialize(LPVOID)
     DWORD hookError = SP_CreateHook(1, L"Sleep", &Sleep, &DetourSleep, &realSleep);
     if (hookError == ERROR_SUCCESS)
         hookError = SP_CreateHook(2, L"SleepEx", &SleepEx, &DetourSleepEx, &realSleepEx);
+    HMODULE kernel32Module = GetModuleHandleW(L"kernel32.dll");
+    SETWAITABLETIMER kernel32SetWaitableTimer = reinterpret_cast<SETWAITABLETIMER>(
+        GetProcAddress(kernel32Module, "SetWaitableTimer"));
+    SETWAITABLETIMEREX kernel32SetWaitableTimerEx = reinterpret_cast<SETWAITABLETIMEREX>(
+        GetProcAddress(kernel32Module, "SetWaitableTimerEx"));
+    if (kernel32SetWaitableTimer == nullptr || kernel32SetWaitableTimerEx == nullptr)
+    {
+        hookError = SP_INIT_HOOK_CREATE_ERROR | ERROR_PROC_NOT_FOUND;
+    }
     if (hookError == ERROR_SUCCESS)
-        hookError = SP_CreateHook(3, L"SetWaitableTimer", &SetWaitableTimer,
-                                  &DetourSetWaitableTimer, &realSetWaitableTimer);
+        hookError = SP_CreateHookAddr(3, L"SetWaitableTimer",
+                                      reinterpret_cast<LPVOID>(kernel32SetWaitableTimer),
+                                      reinterpret_cast<LPVOID>(&DetourSetWaitableTimer),
+                                      reinterpret_cast<LPVOID*>(&realSetWaitableTimer));
     if (hookError == ERROR_SUCCESS)
-        hookError = SP_CreateHook(4, L"SetWaitableTimerEx", &SetWaitableTimerEx,
-                                  &DetourSetWaitableTimerEx, &realSetWaitableTimerEx);
+        hookError = SP_CreateHookAddr(4, L"SetWaitableTimerEx",
+                                      reinterpret_cast<LPVOID>(kernel32SetWaitableTimerEx),
+                                      reinterpret_cast<LPVOID>(&DetourSetWaitableTimerEx),
+                                      reinterpret_cast<LPVOID*>(&realSetWaitableTimerEx));
     if (hookError == ERROR_SUCCESS)
         hookError = SP_CreateHook(5, L"SetTimer", &SetTimer, &DetourSetTimer, &realSetTimer);
     if (hookError == ERROR_SUCCESS)
@@ -1444,6 +1514,7 @@ BOOL APIENTRY DllMain(HMODULE hModule, DWORD reason, LPVOID)
     if (reason == DLL_PROCESS_ATTACH)
     {
         DisableThreadLibraryCalls(hModule);
+        SP_LoadFactorFromMapping();
     }
     return TRUE;
 }

@@ -412,6 +412,17 @@ component DetailLine inherits Rectangle {
     }
 }
 
+component ResizeStrip inherits TouchArea {
+    in property <MouseCursor> cursor: default;
+    callback triggered();
+
+    mouse-cursor: root.cursor;
+    pointer-event(event) => {
+        if (event.button == PointerEventButton.left && event.kind == PointerEventKind.down) {
+            root.triggered();
+        }
+    }
+}
 export component AppWindow inherits Window {
     title: root.text.app-title;
     always-on-top: root.settings-always-on-top;
@@ -420,6 +431,7 @@ export component AppWindow inherits Window {
     min-width: 480px;
     min-height: 360px;
     no-frame: true;
+    resize-border-width: 0px;
     background: #0a0a0a;
     default-font-family: "Microsoft YaHei";
     default-font-size: 13px;
@@ -433,6 +445,8 @@ export component AppWindow inherits Window {
     in property <string> speed-status: "";
     in property <color> speed-color: #c9a96e;
     in property <string> error-message: "";
+    in property <string> app-version: "";
+    out property <bool> window-maximized: root.maximized;
 
     in property <string> os-version: root.text.system-detecting;
     in property <string> cpu-text: "--";
@@ -507,6 +521,7 @@ export component AppWindow inherits Window {
     callback auto-start-toggled();
     callback always-on-top-toggled();
     callback language-selected(int);
+    callback resize-border-requested(string);
 
     VerticalLayout {
         spacing: 0px;
@@ -1671,7 +1686,7 @@ export component AppWindow inherits Window {
                             }
                             DetailLine { label: root.text.about-author; value: "wangneal"; }
                             DetailLine { label: root.text.about-license; value: "GPL v3"; }
-                            DetailLine { label: root.text.about-version; value: "v0.1.11"; }
+                            DetailLine { label: root.text.about-version; value: root.app-version; }
                             DetailLine { label: root.text.about-system; value: root.os-version; }
                             Rectangle {
                                 height: 34px;
@@ -1697,5 +1712,78 @@ export component AppWindow inherits Window {
                 }
             }
         }
+    }
+
+    ResizeStrip {
+        x: 0px;
+        y: 12px;
+        width: 5px;
+        height: max(0px, parent.height - 24px);
+        enabled: !root.window-maximized;
+        cursor: MouseCursor.ew-resize;
+        triggered => { root.resize-border-requested("w"); }
+    }
+    ResizeStrip {
+        x: root.width - 5px;
+        y: 12px;
+        width: 5px;
+        height: max(0px, parent.height - 24px);
+        enabled: !root.window-maximized;
+        cursor: MouseCursor.ew-resize;
+        triggered => { root.resize-border-requested("e"); }
+    }
+    ResizeStrip {
+        x: 12px;
+        y: 0px;
+        width: max(0px, parent.width - 24px);
+        height: 5px;
+        enabled: !root.window-maximized;
+        cursor: MouseCursor.ns-resize;
+        triggered => { root.resize-border-requested("n"); }
+    }
+    ResizeStrip {
+        x: 12px;
+        y: root.height - 5px;
+        width: max(0px, parent.width - 24px);
+        height: 5px;
+        enabled: !root.window-maximized;
+        cursor: MouseCursor.ns-resize;
+        triggered => { root.resize-border-requested("s"); }
+    }
+    ResizeStrip {
+        x: 0px;
+        y: 0px;
+        width: 12px;
+        height: 12px;
+        enabled: !root.window-maximized;
+        cursor: MouseCursor.nwse-resize;
+        triggered => { root.resize-border-requested("nw"); }
+    }
+    ResizeStrip {
+        x: root.width - 12px;
+        y: 0px;
+        width: 12px;
+        height: 12px;
+        enabled: !root.window-maximized;
+        cursor: MouseCursor.nesw-resize;
+        triggered => { root.resize-border-requested("ne"); }
+    }
+    ResizeStrip {
+        x: 0px;
+        y: root.height - 12px;
+        width: 12px;
+        height: 12px;
+        enabled: !root.window-maximized;
+        cursor: MouseCursor.nesw-resize;
+        triggered => { root.resize-border-requested("sw"); }
+    }
+    ResizeStrip {
+        x: root.width - 12px;
+        y: root.height - 12px;
+        width: 12px;
+        height: 12px;
+        enabled: !root.window-maximized;
+        cursor: MouseCursor.nwse-resize;
+        triggered => { root.resize-border-requested("se"); }
     }
 }

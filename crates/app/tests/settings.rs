@@ -1,14 +1,13 @@
 use std::fs;
 use std::path::PathBuf;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::sync::atomic::{AtomicUsize, Ordering};
 
-use dzs_app::settings::{load_settings, save_settings, SettingsState};
+use dzs_app::settings::{load_settings, load_settings_report, save_settings, SettingsState};
+
+static TEMP_COUNTER: AtomicUsize = AtomicUsize::new(0);
 
 fn temp_settings_path(name: &str) -> PathBuf {
-    let unique = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap()
-        .as_nanos();
+    let unique = TEMP_COUNTER.fetch_add(1, Ordering::Relaxed);
     let dir = std::env::temp_dir().join(format!("dzs-app-{name}-{}-{unique}", std::process::id()));
     fs::create_dir_all(&dir).unwrap();
     dir.join("settings.json")
@@ -117,11 +116,18 @@ fn supports_legacy_settings_wrapper_and_corrupt_files() {
     assert_eq!(repaired.speed, 1000.0);
 
     fs::write(&path, "{ definitely not json").unwrap();
-    assert_eq!(load_settings(&path), SettingsState::default());
+    let (recovered, warning) = load_settings_report(&path);
+    assert_eq!(recovered, SettingsState::default());
+    assert!(warning.is_some(), "corrupt JSON must surface a warning");
+    assert!(!path.exists(), "corrupt settings.json must be moved aside");
+    let backup = path.with_file_name("settings.json.corrupt");
+    assert!(backup.is_file(), "corrupt settings.json backup was not created");
     assert_eq!(
         load_settings(&path.with_file_name("missing.json")),
         SettingsState::default()
     );
+    let (_, missing_warning) = load_settings_report(&path.with_file_name("missing.json"));
+    assert_eq!(missing_warning, None, "missing file must load defaults without error");
 
     fs::remove_dir_all(path.parent().unwrap()).unwrap();
 }

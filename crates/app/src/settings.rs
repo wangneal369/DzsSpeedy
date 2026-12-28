@@ -169,10 +169,40 @@ pub fn default_settings_path() -> PathBuf {
 }
 
 pub fn load_settings(path: &Path) -> SettingsState {
-    fs::read_to_string(path)
-        .ok()
-        .and_then(|contents| serde_json::from_str(&contents).ok())
-        .unwrap_or_default()
+    load_settings_report(path).0
+}
+
+pub fn load_settings_report(path: &Path) -> (SettingsState, Option<String>) {
+    let contents = match fs::read_to_string(path) {
+        Ok(contents) => contents,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return (SettingsState::default(), None),
+        Err(error) => {
+            return (
+                SettingsState::default(),
+                Some(format!("settings read failed ({}): {error}", path.display())),
+            );
+        }
+    };
+    match serde_json::from_str::<SettingsState>(&contents) {
+        Ok(settings) => (settings, None),
+        Err(error) => {
+            let backup_path = path.with_file_name(format!(
+                "{}.corrupt",
+                path.file_name().map(|name| name.to_string_lossy()).unwrap_or_default()
+            ));
+            let backup = fs::rename(path, &backup_path);
+            let message = match backup {
+                Ok(()) => format!(
+                    "settings.json is corrupt and was backed up to {}: {error}",
+                    backup_path.display()
+                ),
+                Err(backup_error) => {
+                    format!("settings.json is corrupt ({error}); backup failed: {backup_error}")
+                }
+            };
+            (SettingsState::default(), Some(message))
+        }
+    }
 }
 
 pub fn save_settings(path: &Path, settings: &SettingsState) -> io::Result<()> {

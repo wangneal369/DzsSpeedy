@@ -1,4 +1,4 @@
-//! End-to-end regression tests for Issue #6 against the real speedpatch32.dll.
+//! End-to-end tests against the real speedpatch32.dll.
 //!
 //! Builds small 32-bit probe modules into `target/speedpatch-probes/` (never into
 //! cargo's profile/release directory), injects a probe host process via the real
@@ -32,6 +32,9 @@ use windows::Win32::System::Threading::{
     PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_VM_OPERATION, PROCESS_VM_READ,
     PROCESS_VM_WRITE,
 };
+
+#[path = "support/cmake.rs"]
+mod cmake_support;
 
 #[repr(C)]
 #[derive(Debug, Clone, Copy, Default)]
@@ -76,67 +79,12 @@ fn probes_root() -> PathBuf {
     target_root().join("speedpatch-probes")
 }
 
-fn find_cmake() -> PathBuf {
-    if let Some(cmake) = std::env::var_os("CMAKE").map(PathBuf::from) {
-        if cmake.is_file() {
-            return cmake;
-        }
-    }
-    let mut vswhere_candidates = Vec::new();
-    if let Some(pf86) = std::env::var_os("ProgramFiles(x86)") {
-        vswhere_candidates.push(PathBuf::from(pf86).join(r"Microsoft Visual Studio\Installer\vswhere.exe"));
-    }
-    for drive in ["C", "D", "E"] {
-        vswhere_candidates.push(PathBuf::from(format!(
-            r"{drive}:\Program Files (x86)\Microsoft Visual Studio\Installer\vswhere.exe"
-        )));
-    }
-    for vswhere in vswhere_candidates {
-        if !vswhere.is_file() {
-            continue;
-        }
-        if let Ok(out) = Command::new(&vswhere)
-            .args([
-                "-latest",
-                "-products",
-                "*",
-                "-requires",
-                "Microsoft.VisualStudio.Component.VC.Tools.x86.x64",
-                "-find",
-                r"Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin\cmake.exe",
-            ])
-            .output()
-        {
-            if let Some(path) = String::from_utf8_lossy(&out.stdout)
-                .lines()
-                .map(str::trim)
-                .find(|line| line.to_ascii_lowercase().ends_with("cmake.exe"))
-            {
-                return PathBuf::from(path);
-            }
-        }
-        if let Ok(out) = Command::new(&vswhere)
-            .args(["-latest", "-products", "*", "-property", "installationPath"])
-            .output()
-        {
-            if let Some(dir) = String::from_utf8_lossy(&out.stdout).lines().next().map(str::trim).filter(|s| !s.is_empty()) {
-                let candidate = PathBuf::from(dir)
-                    .join(r"Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin\cmake.exe");
-                if candidate.is_file() {
-                    return candidate;
-                }
-            }
-        }
-    }
-    PathBuf::from("cmake")
-}
-
 fn ensure_probes_built() {
     static BUILD: Once = Once::new();
     BUILD.call_once(|| {
         let out = probes_root();
         std::fs::create_dir_all(&out).unwrap();
-        let cmake = find_cmake();
+        let cmake = cmake_support::find_cmake();
         let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/probes");
         let configure = Command::new(&cmake)
             .arg("-S")
@@ -484,13 +432,20 @@ fn non_audio_caller_clocks_sleeps_and_timers_scale() {
         );
 
         for reserved in [0u32, 1u32] {
+            let timer_wall0 = Instant::now();
             let (timer_code, timer_args) = host.run_args(
                 normal_mod,
                 b"ProbeSetWaitableTimer\0",
                 &ProbeArgs { ms: 0, count: 300, flag: 0, reserved },
             );
-            assert_eq!(timer_code, 1, "SetWaitableTimer(ex) failed: {timer_args:?}");
-            assert_eq!(timer_args.ms, 0, "SetWaitableTimer wait did not signal promptly: {timer_args:?}");
+            let timer_ms = timer_wall0.elapsed().as_secs_f64() * 1000.0;
+            assert_eq!(timer_code, 1, "SetWaitableTimer/SetWaitableTimerEx(reserved={reserved}) failed: {timer_args:?}");
+            assert_eq!(timer_args.ms, 0, "SetWaitableTimer wait status was not WAIT_OBJECT_0: {timer_args:?}");
+            let expected_ms = 300.0 / factor;
+            assert!(
+                timer_ms >= expected_ms * 0.55 && timer_ms <= expected_ms * 2.2 + 120.0,
+                "factor={factor} reserved={reserved}: SetWaitableTimer(300ms) took {timer_ms:.1}ms wall, expected ~{expected_ms:.0}ms"
+            );
         }
 
         let te0 = Instant::now();
@@ -642,12 +597,43 @@ fn audio_module_callers_bypass_scaling_at_10x() {
                 (300.0..600.0).contains(&te_ms),
                 "{file_name} timeSetEvent(120)x3 took {te_ms:.1}ms, expected ~360ms unscaled"
             );
+
+            for reserved in [0u32, 1u32] {
+                let wt0 = Instant::now();
+                let (wt_code, wt_args) = host.run_args(
+                    file_name,
+                    b"ProbeSetWaitableTimer\0",
+                    &ProbeArgs { ms: 0, count: 300, flag: 0, reserved },
+                );
+                let wt_ms = wt0.elapsed().as_secs_f64() * 1000.0;
+                assert_eq!(wt_code, 1, "{file_name} SetWaitableTimer/Ex failed: {wt_args:?}");
+                assert_eq!(wt_args.ms, 0, "{file_name} timer wait status: {wt_args:?}");
+                assert!(
+                    (230.0..=500.0).contains(&wt_ms),
+                    "{file_name} SetWaitableTimer(300ms, reserved={reserved}) took {wt_ms:.1}ms at 10x speed, expected ~300ms unscaled"
+                );
+            }
         } else {
             assert!(tc_rate > 5.0 && qpc_rate > 5.0, "control module {file_name} not accelerated: tc={tc_rate} qpc={qpc_rate}");
             let t0 = Instant::now();
             host.run_args(file_name, b"ProbeSleep\0", &ProbeArgs { ms: 250, ..Default::default() });
             let slept_ms = t0.elapsed().as_secs_f64() * 1000.0;
             assert!(slept_ms < 90.0, "control module {file_name} Sleep(250) took {slept_ms:.1}ms, expected ~25ms scaled");
+
+            for reserved in [0u32, 1u32] {
+                let wt0 = Instant::now();
+                let (wt_code, _) = host.run_args(
+                    file_name,
+                    b"ProbeSetWaitableTimer\0",
+                    &ProbeArgs { ms: 0, count: 300, flag: 0, reserved },
+                );
+                let wt_ms = wt0.elapsed().as_secs_f64() * 1000.0;
+                assert_eq!(wt_code, 1);
+                assert!(
+                    wt_ms < 120.0,
+                    "control module {file_name} SetWaitableTimer(300ms, reserved={reserved}) took {wt_ms:.1}ms at 10x speed, expected ~30ms scaled"
+                );
+            }
         }
     }
 

@@ -29,15 +29,15 @@
      Directory=TARGETDIR only sets the working directory (WiX requires a
      Directory for ExeCommand); it must not be INSTALLDIR because on
      uninstall that directory is already removed and CreateProcess fails
-     (1721). [System64Folder] avoids the SysWOW64 redirect and resolves to
-     System32 on this x64 package. -->
+     (1721). [SystemFolder] resolves to the running certutil.exe directory
+     (System32 or SysWOW64 according to process bitness). -->
     <CustomAction Id="DzsAddRootCert" Directory="TARGETDIR"
-      ExeCommand="&quot;[System64Folder]certutil.exe&quot; -addstore -f Root &quot;[INSTALLDIR]dzsspeedy-root.cer&quot;"
+      ExeCommand="&quot;[SystemFolder]certutil.exe&quot; -addstore -f Root &quot;[INSTALLDIR]dzsspeedy-root.cer&quot;"
       Execute="deferred" Impersonate="no" Return="ignore" />
 
     <!-- remove (by CN, fingerprint-agnostic): certutil -delstore Root "DzsSpeedy Root CA" -->
     <CustomAction Id="DzsDelRootCert" Directory="TARGETDIR"
-      ExeCommand="&quot;[System64Folder]certutil.exe&quot; -delstore Root &quot;DzsSpeedy Root CA&quot;"
+      ExeCommand="&quot;[SystemFolder]certutil.exe&quot; -delstore Root &quot;DzsSpeedy Root CA&quot;"
       Execute="deferred" Impersonate="no" Return="ignore" />
 
     <InstallExecuteSequence>

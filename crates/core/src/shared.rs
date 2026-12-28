@@ -7,7 +7,10 @@
 use std::sync::atomic::{AtomicU32, Ordering};
 
 use windows::core::{HRESULT, PCWSTR};
-use windows::Win32::Foundation::{CloseHandle, GetLastError, ERROR_FILE_NOT_FOUND, HANDLE, INVALID_HANDLE_VALUE};
+use windows::Win32::Foundation::{
+    CloseHandle, GetLastError, ERROR_ALREADY_EXISTS, ERROR_FILE_NOT_FOUND, HANDLE,
+    INVALID_HANDLE_VALUE,
+};
 use windows::Win32::System::Memory::{
     CreateFileMappingW, MapViewOfFile, OpenFileMappingW, UnmapViewOfFile, FILE_MAP_READ,
     FILE_MAP_WRITE, PAGE_READWRITE,
@@ -71,39 +74,76 @@ fn map(handle: HANDLE, access: windows::Win32::System::Memory::FILE_MAP, bytes: 
     Ok(Mapped { handle, view })
 }
 
-pub fn write_speed(factor: f64) -> Result<(), String> {
-    if !(SPEED_MIN..=SPEED_MAX).contains(&factor) {
-        return Err(format!("speed factor {factor} is outside {SPEED_MIN}..={SPEED_MAX}"));
-    }
-    let name = to_wide(FACTOR_NAME);
-    let bytes = std::mem::size_of::<f64>();
-    unsafe {
-        let handle = CreateFileMappingW(
-            INVALID_HANDLE_VALUE,
-            None,
-            PAGE_READWRITE,
-            0,
-            bytes as u32,
-            PCWSTR::from_raw(name.as_ptr()),
-        )
-        .map_err(|error| format!("CreateFileMapping(DzsSpeedy.SpeedFactor): {error:?}"))?;
-        let mapped = map(handle, FILE_MAP_READ | FILE_MAP_WRITE, bytes)?;
-        *(mapped.view.Value as *mut f64) = factor;
-    }
-    Ok(())
+pub(crate) struct SpeedMapping {
+    handle: HANDLE,
+    view: *mut f64,
 }
 
-pub fn read_speed() -> Option<f64> {
-    let name = to_wide(FACTOR_NAME);
-    let bytes = std::mem::size_of::<f64>();
-    unsafe {
-        let handle = OpenFileMappingW(FILE_MAP_READ.0, false, PCWSTR::from_raw(name.as_ptr())).ok()?;
-        let mapped = map(handle, FILE_MAP_READ, bytes).ok()?;
-        let value = *(mapped.view.Value as *const f64);
+unsafe impl Send for SpeedMapping {}
+unsafe impl Sync for SpeedMapping {}
+
+impl SpeedMapping {
+    pub fn open_or_create(initial: f64) -> Result<Self, String> {
+        if !(SPEED_MIN..=SPEED_MAX).contains(&initial) {
+            return Err(format!("speed factor {initial} is outside {SPEED_MIN}..={SPEED_MAX}"));
+        }
+        let name = to_wide(FACTOR_NAME);
+        unsafe {
+            let handle = CreateFileMappingW(
+                INVALID_HANDLE_VALUE,
+                None,
+                PAGE_READWRITE,
+                0,
+                std::mem::size_of::<f64>() as u32,
+                PCWSTR::from_raw(name.as_ptr()),
+            )
+            .map_err(|error| format!("CreateFileMapping(DzsSpeedy.SpeedFactor): {error:?}"))?;
+            let already_existed = GetLastError() == ERROR_ALREADY_EXISTS;
+            let mapped = match map(handle, FILE_MAP_READ | FILE_MAP_WRITE, std::mem::size_of::<f64>()) {
+                Ok(mapped) => mapped,
+                Err(error) => {
+                    let _ = CloseHandle(handle);
+                    return Err(error);
+                }
+            };
+            let view = mapped.view.Value as *mut f64;
+            std::mem::forget(mapped);
+            let mapping = Self { handle, view };
+            let current = *mapping.view;
+            if !already_existed || !(SPEED_MIN..=SPEED_MAX).contains(&current) {
+                *mapping.view = initial;
+            }
+            Ok(mapping)
+        }
+    }
+
+    pub fn write(&self, factor: f64) -> Result<(), String> {
+        if !(SPEED_MIN..=SPEED_MAX).contains(&factor) {
+            return Err(format!("speed factor {factor} is outside {SPEED_MIN}..={SPEED_MAX}"));
+        }
+        unsafe {
+            *self.view = factor;
+        }
+        Ok(())
+    }
+
+    pub(crate) fn read(&self) -> Option<f64> {
+        let value = unsafe { *self.view };
         if (SPEED_MIN..=SPEED_MAX).contains(&value) {
             Some(value)
         } else {
             None
+        }
+    }
+}
+
+impl Drop for SpeedMapping {
+    fn drop(&mut self) {
+        unsafe {
+            let _ = UnmapViewOfFile(windows::Win32::System::Memory::MEMORY_MAPPED_VIEW_ADDRESS {
+                Value: self.view.cast(),
+            });
+            let _ = CloseHandle(self.handle);
         }
     }
 }

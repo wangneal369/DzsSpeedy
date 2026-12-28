@@ -24,8 +24,6 @@ windows = { version = "0.58", features = [
     "Win32_Storage_FileSystem",
 ] }
 serde = { version = "1", features = ["derive"] }
-base64 = "0.22"
-png = "0.17"
 
 [build-dependencies]
 cmake = "0.1"

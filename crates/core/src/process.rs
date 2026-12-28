@@ -239,13 +239,6 @@ pub fn enumerate_processes_full() -> Vec<ProcessInfo> {
     processes
 }
 
-pub fn get_process_icon(pid: u32) -> Option<String> {
-    let icon = get_process_icon_rgba(pid)?;
-    let bytes = icon_png(&icon)?;
-    let encoded = base64::Engine::encode(&base64::engine::general_purpose::STANDARD, &bytes);
-    Some(format!("data:image/png;base64,{encoded}"))
-}
-
 pub fn get_process_icon_rgba(pid: u32) -> Option<ProcessIcon> {
     let exe_path = cache()
         .lock()
@@ -519,13 +512,3 @@ fn icon_rgba(icon: windows::Win32::UI::WindowsAndMessaging::HICON) -> Option<Pro
     })
 }
 
-fn icon_png(icon: &ProcessIcon) -> Option<Vec<u8>> {
-    let mut png_bytes = Vec::new();
-    let mut encoder = png::Encoder::new(&mut png_bytes, icon.width, icon.height);
-    encoder.set_color(png::ColorType::Rgba);
-    encoder.set_depth(png::BitDepth::Eight);
-    let mut writer = encoder.write_header().ok()?;
-    writer.write_image_data(&icon.rgba).ok()?;
-    writer.finish().ok()?;
-    Some(png_bytes)
-}
