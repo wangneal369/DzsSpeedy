@@ -9,7 +9,7 @@ use std::sync::{Mutex, OnceLock};
 
 use serde::Serialize;
 use windows::core::PWSTR;
-use windows::Win32::Foundation::{CloseHandle, HANDLE, HWND, LPARAM};
+use windows::Win32::Foundation::{CloseHandle, FILETIME, HANDLE, HWND, LPARAM};
 use windows::Win32::Graphics::Gdi::{
     CreateCompatibleDC, CreateDIBSection, DeleteDC, DeleteObject, SelectObject, BITMAPINFO,
     BITMAPINFOHEADER, DIB_RGB_COLORS,
@@ -25,8 +25,9 @@ use windows::Win32::System::SystemInformation::{
     IMAGE_FILE_MACHINE_UNKNOWN,
 };
 use windows::Win32::System::Threading::{
-    IsWow64Process2, OpenProcess, OpenProcessToken, QueryFullProcessImageNameW, PROCESS_NAME_WIN32,
-    PROCESS_QUERY_INFORMATION, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_VM_READ,
+    GetProcessTimes, IsWow64Process2, OpenProcess, OpenProcessToken, QueryFullProcessImageNameW,
+    PROCESS_NAME_WIN32, PROCESS_QUERY_INFORMATION, PROCESS_QUERY_LIMITED_INFORMATION,
+    PROCESS_VM_READ,
 };
 use windows::Win32::UI::Shell::ExtractIconExW;
 use windows::Win32::UI::WindowsAndMessaging::{
@@ -53,6 +54,13 @@ pub struct ModuleInfo {
     pub size: u32,
 }
 
+#[derive(Debug, Clone)]
+pub struct ProcessIcon {
+    pub width: u32,
+    pub height: u32,
+    pub rgba: Vec<u8>,
+}
+
 struct CachedInfo {
     arch: String,
     window_title: Option<String>,
@@ -73,8 +81,13 @@ fn cache() -> &'static Mutex<HashMap<u32, CachedInfo>> {
     CACHE.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
-fn icon_cache() -> &'static Mutex<HashMap<u32, Option<String>>> {
-    static ICONS: OnceLock<Mutex<HashMap<u32, Option<String>>>> = OnceLock::new();
+struct CachedIcon {
+    exe_path: String,
+    icon: Option<ProcessIcon>,
+}
+
+fn icon_cache() -> &'static Mutex<HashMap<u32, CachedIcon>> {
+    static ICONS: OnceLock<Mutex<HashMap<u32, CachedIcon>>> = OnceLock::new();
     ICONS.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
@@ -227,21 +240,50 @@ pub fn enumerate_processes_full() -> Vec<ProcessInfo> {
 }
 
 pub fn get_process_icon(pid: u32) -> Option<String> {
-    if let Ok(map) = icon_cache().lock() {
-        if let Some(entry) = map.get(&pid) {
-            return entry.clone();
-        }
-    }
+    let icon = get_process_icon_rgba(pid)?;
+    let bytes = icon_png(&icon)?;
+    let encoded = base64::Engine::encode(&base64::engine::general_purpose::STANDARD, &bytes);
+    Some(format!("data:image/png;base64,{encoded}"))
+}
+
+pub fn get_process_icon_rgba(pid: u32) -> Option<ProcessIcon> {
     let exe_path = cache()
         .lock()
         .ok()
         .and_then(|map| map.get(&pid).and_then(|item| item.exe_path.clone()))
         .or_else(|| exe_path_of(pid))?;
-    let icon = extract_icon_base64(&exe_path);
+    if let Ok(map) = icon_cache().lock() {
+        if let Some(cached) = map.get(&pid) {
+            if cached.exe_path.eq_ignore_ascii_case(&exe_path) {
+                return cached.icon.clone();
+            }
+        }
+    }
+    let icon = extract_icon_rgba(&exe_path);
     if let Ok(mut map) = icon_cache().lock() {
-        map.insert(pid, icon.clone());
+        map.insert(
+            pid,
+            CachedIcon {
+                exe_path,
+                icon: icon.clone(),
+            },
+        );
     }
     icon
+}
+
+pub fn process_start_time(pid: u32) -> Option<u64> {
+    let handle = open_query(pid, false)?;
+    let mut creation = FILETIME::default();
+    let mut exit = FILETIME::default();
+    let mut kernel = FILETIME::default();
+    let mut user = FILETIME::default();
+    let result = unsafe {
+        GetProcessTimes(handle, &mut creation, &mut exit, &mut kernel, &mut user)
+    };
+    let _ = unsafe { CloseHandle(handle) };
+    result.ok()?;
+    Some(((creation.dwHighDateTime as u64) << 32) | creation.dwLowDateTime as u64)
 }
 
 fn remember(
@@ -411,7 +453,7 @@ unsafe extern "system" fn enum_window(hwnd: HWND, lparam: LPARAM) -> windows::Wi
     windows::Win32::Foundation::BOOL::from(true)
 }
 
-fn extract_icon_base64(exe_path: &str) -> Option<String> {
+fn extract_icon_rgba(exe_path: &str) -> Option<ProcessIcon> {
     let wide: Vec<u16> = exe_path.encode_utf16().chain(std::iter::once(0)).collect();
     let mut small = windows::Win32::UI::WindowsAndMessaging::HICON::default();
     let count = unsafe {
@@ -420,15 +462,12 @@ fn extract_icon_base64(exe_path: &str) -> Option<String> {
     if count == 0 || small.is_invalid() {
         return None;
     }
-    let png = icon_png(small);
+    let icon = icon_rgba(small);
     let _ = unsafe { DestroyIcon(small) };
-    png.map(|bytes| {
-        let encoded = base64::Engine::encode(&base64::engine::general_purpose::STANDARD, &bytes);
-        format!("data:image/png;base64,{encoded}")
-    })
+    icon
 }
 
-fn icon_png(icon: windows::Win32::UI::WindowsAndMessaging::HICON) -> Option<Vec<u8>> {
+fn icon_rgba(icon: windows::Win32::UI::WindowsAndMessaging::HICON) -> Option<ProcessIcon> {
     const SIZE: i32 = 24;
     let screen = unsafe { CreateCompatibleDC(None) };
     if screen.is_invalid() {
@@ -473,12 +512,20 @@ fn icon_png(icon: windows::Win32::UI::WindowsAndMessaging::HICON) -> Option<Vec<
     let _ = unsafe { DeleteObject(bitmap) };
     let _ = unsafe { DeleteDC(screen) };
 
+    Some(ProcessIcon {
+        width: SIZE as u32,
+        height: SIZE as u32,
+        rgba,
+    })
+}
+
+fn icon_png(icon: &ProcessIcon) -> Option<Vec<u8>> {
     let mut png_bytes = Vec::new();
-    let mut encoder = png::Encoder::new(&mut png_bytes, SIZE as u32, SIZE as u32);
+    let mut encoder = png::Encoder::new(&mut png_bytes, icon.width, icon.height);
     encoder.set_color(png::ColorType::Rgba);
     encoder.set_depth(png::BitDepth::Eight);
     let mut writer = encoder.write_header().ok()?;
-    writer.write_image_data(&rgba).ok()?;
+    writer.write_image_data(&icon.rgba).ok()?;
     writer.finish().ok()?;
     Some(png_bytes)
 }

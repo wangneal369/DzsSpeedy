@@ -10,8 +10,11 @@ mod stats;
 mod winutil;
 
 pub use controller::{Controller, InjectError, TargetState};
-pub use process::{ModuleInfo, ProcessInfo};
+pub use process::{ModuleInfo, ProcessIcon, ProcessInfo};
 pub use stats::{GpuStats, SystemStats};
 
-pub use process::{enumerate_modules, enumerate_processes_fast, enumerate_processes_full, get_process_icon};
+pub use process::{
+    enumerate_modules, enumerate_processes_fast, enumerate_processes_full, get_process_icon,
+    get_process_icon_rgba, process_start_time,
+};
 pub use stats::get_system_stats;
