@@ -46,7 +46,7 @@
            the cert file is already on disk (install) while nothing needs
            the file for removal (-delstore works by CN). -->
       <Custom Action="DzsAddRootCert" After="InstallFiles">NOT Installed AND NOT REMOVE</Custom>
-      <Custom Action="DzsDelRootCert" After="InstallFiles">REMOVE~="ALL"</Custom>
+      <Custom Action="DzsDelRootCert" After="InstallFiles">REMOVE~="ALL" AND NOT UPGRADINGPRODUCTCODE</Custom>
     </InstallExecuteSequence>
   </Fragment>
 </Wix>
