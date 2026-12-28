@@ -277,7 +277,8 @@ pub fn run() -> Result<(), String> {
         spawn_module_worker(context.clone(), weak.clone(), module_rx, stop.clone()),
     ];
 
-    let run_result = ui.run().map_err(|error| error.to_string());
+    ui.show().map_err(|error| error.to_string())?;
+    let run_result = slint::run_event_loop_until_quit().map_err(|error| error.to_string());
     event_timer.stop();
 
     stop.store(true, Ordering::Relaxed);
@@ -910,6 +911,8 @@ fn toggle_window(ui: &AppWindow, context: &Arc<AppContext>, tray_ui: &Rc<RefCell
     } else {
         let _ = ui.window().show();
         ui.window().set_minimized(false);
+        ui.window()
+            .with_winit_window(|window| window.focus_window());
         refresh_tray_labels(tray_ui, current_language(context), true);
     }
 }
@@ -1225,11 +1228,11 @@ fn change_speed(
 
 fn apply_speed_ui(ui: &AppWindow, speed: f64, language: Language) {
     let text = if speed < 0.01 {
-        format!("{speed:.3}×")
+        format!("{speed:.3}")
     } else if speed >= 100.0 {
-        format!("{speed:.0}×")
+        format!("{speed:.0}")
     } else {
-        format!("{speed:.2}×")
+        format!("{speed:.2}")
     };
     let (status, color) = if speed < 0.99 {
         (
@@ -1250,6 +1253,7 @@ fn apply_speed_ui(ui: &AppWindow, speed: f64, language: Language) {
     ui.set_speed_text(text.into());
     ui.set_speed_status(status.into());
     ui.set_speed_color(color);
+    ui.set_speed_value(speed as f32);
     ui.set_slider_value(to_slider(speed) as f32);
 }
 
@@ -1311,6 +1315,8 @@ fn build_app_text(language: Language, settings: &SettingsState) -> AppText {
             .into(),
         speed_step_up: format!("+ {}", format_editable_number(settings.increase_speed_step)).into(),
         speed_reset_button: format!("{} 1.0×", translate(language, "speed.reset")).into(),
+        speed_title: translate(language, "speed.title").into(),
+        speed_reset_label: translate(language, "speed.reset").into(),
         speed_gears: translate(language, "speed.gears").into(),
         gear1_label: format!("G1 {}", format_multiplier(settings.gear1_speed)).into(),
         gear2_label: format!("G2 {}", format_multiplier(settings.gear2_speed)).into(),
@@ -1329,6 +1335,9 @@ fn build_app_text(language: Language, settings: &SettingsState) -> AppText {
         process_loading: translate(language, "process.loading").into(),
         process_no_results: translate(language, "process.noResults").into(),
         detail_no_selection: translate(language, "process.detail.noSelection").into(),
+        detail_title: translate(language, "process.detail.title").into(),
+        detail_arch_label: translate(language, "process.detail.arch").into(),
+        detail_last_error: translate(language, "process.detail.lastError").into(),
         detail_memory: translate(language, "process.detail.memory").into(),
         detail_exe_path: translate(language, "process.detail.exePath").into(),
         detail_admin: translate(language, "process.detail.admin").into(),
@@ -1374,11 +1383,19 @@ fn format_editable_number(value: f64) -> String {
 
 fn format_multiplier(speed: f64) -> String {
     if speed >= 100.0 {
-        format!("{speed:.0}×")
+        format!("{speed:.0}")
     } else if (speed.fract()).abs() < 1e-9 {
-        format!("{speed:.1}×")
+        format!("{speed:.1}")
     } else {
-        format!("{speed:.2}×")
+        format!("{speed:.2}")
+    }
+}
+
+fn format_gear_mult(speed: f64) -> String {
+    if speed >= 10.0 {
+        format!("{speed:.0}×")
+    } else {
+        format!("{speed:.1}×")
     }
 }
 
@@ -1471,12 +1488,13 @@ fn render_ui(ui: &AppWindow, context: &AppContext) {
                 .into(),
         );
         if process.admin {
-            ui.set_detail_admin_text(translate(language, "process.detail.admin").into());
+            ui.set_detail_admin_text(translate(language, "process.detail.yes").into());
             ui.set_detail_admin_color(Color::from_rgb_u8(224, 143, 131));
         } else {
-            ui.set_detail_admin_text(translate(language, "process.detail.standardUser").into());
+            ui.set_detail_admin_text(translate(language, "process.detail.no").into());
             ui.set_detail_admin_color(Color::from_rgb_u8(168, 152, 122));
         }
+        ui.set_detail_is_admin(process.admin);
 
         let target = state.targets.state(process.pid);
         let (state_text, state_color) = detail_state(target, language);
@@ -1516,7 +1534,7 @@ fn render_ui(ui: &AppWindow, context: &AppContext) {
         );
         ui.set_module_sort_label(
             match state.module_sort {
-                None => format!("{} —", translate(language, "process.detail.moduleName")),
+                None => translate(language, "process.detail.moduleName").to_string(),
                 Some(ModuleSort::Ascending) => {
                     format!("{} ▲", translate(language, "process.detail.moduleName"))
                 }
@@ -1538,6 +1556,7 @@ fn render_ui(ui: &AppWindow, context: &AppContext) {
         ui.set_detail_path("—".into());
         ui.set_detail_admin_text(translate(language, "process.detail.no").into());
         ui.set_detail_admin_color(Color::from_rgb_u8(168, 152, 122));
+        ui.set_detail_is_admin(false);
         ui.set_detail_state_text(translate(language, "process.detail.statusNotInjected").into());
         ui.set_detail_state_color(Color::from_rgb_u8(168, 152, 122));
         ui.set_detail_injected_text(translate(language, "process.detail.no").into());
@@ -1546,7 +1565,7 @@ fn render_ui(ui: &AppWindow, context: &AppContext) {
             translate_format(language, "process.detail.modulesCount", &[("count", "0")]).into(),
         );
         ui.set_module_sort_label(
-            format!("{} —", translate(language, "process.detail.moduleName")).into(),
+            translate(language, "process.detail.moduleName").to_string().into(),
         );
         ui.set_module_rows(ModelRc::new(VecModel::from(Vec::<ModuleRow>::new())));
     }
@@ -1568,10 +1587,43 @@ fn render_settings_ui(ui: &AppWindow, settings: &SettingsState, language: Langua
     ui.set_gear3_speed_text(format_multiplier(settings.gear3_speed).into());
     ui.set_gear4_speed_text(format_multiplier(settings.gear4_speed).into());
     ui.set_gear5_speed_text(format_multiplier(settings.gear5_speed).into());
+    ui.set_gear1_mult(format_gear_mult(settings.gear1_speed).into());
+    ui.set_gear2_mult(format_gear_mult(settings.gear2_speed).into());
+    ui.set_gear3_mult(format_gear_mult(settings.gear3_speed).into());
+    ui.set_gear4_mult(format_gear_mult(settings.gear4_speed).into());
+    ui.set_gear5_mult(format_gear_mult(settings.gear5_speed).into());
+    ui.set_gear1_value(settings.gear1_speed as f32);
+    ui.set_gear2_value(settings.gear2_speed as f32);
+    ui.set_gear3_value(settings.gear3_speed as f32);
+    ui.set_gear4_value(settings.gear4_speed as f32);
+    ui.set_gear5_value(settings.gear5_speed as f32);
     ui.set_settings_auto_start(settings.auto_start);
     ui.set_settings_always_on_top(settings.always_on_top);
     ui.set_language_index(Language::parse(&settings.language).index());
     ui.set_text(build_app_text(language, settings));
+    set_shortcut_parts(ui);
+}
+
+fn set_shortcut_parts(ui: &AppWindow) {
+    let parts = |value: slint::SharedString| -> ModelRc<slint::SharedString> {
+        let list: Vec<slint::SharedString> = if value.is_empty() {
+            Vec::new()
+        } else {
+            value
+                .split('+')
+                .map(|part| slint::SharedString::from(part.trim()))
+                .collect()
+        };
+        ModelRc::new(VecModel::from(list))
+    };
+    ui.set_increase_shortcut_parts(parts(ui.get_increase_shortcut()));
+    ui.set_decrease_shortcut_parts(parts(ui.get_decrease_shortcut()));
+    ui.set_reset_shortcut_parts(parts(ui.get_reset_shortcut()));
+    ui.set_gear1_shortcut_parts(parts(ui.get_gear1_shortcut()));
+    ui.set_gear2_shortcut_parts(parts(ui.get_gear2_shortcut()));
+    ui.set_gear3_shortcut_parts(parts(ui.get_gear3_shortcut()));
+    ui.set_gear4_shortcut_parts(parts(ui.get_gear4_shortcut()));
+    ui.set_gear5_shortcut_parts(parts(ui.get_gear5_shortcut()));
 }
 
 fn process_row(process: &ProcessInfo, state: &SharedState, language: Language) -> ProcessRow {
@@ -1704,33 +1756,50 @@ fn spawn_stats_worker(weak: Weak<AppWindow>, stop: Arc<AtomicBool>) -> JoinHandl
     thread::spawn(move || {
         while !stop.load(Ordering::Relaxed) {
             let stats = get_system_stats();
+            let cpu_pct = stats.cpu_pct as f32;
+            let ram_pct = stats.memory_pct as f32;
             let cpu_text = format!("{:.0}%", stats.cpu_pct);
             let ram_text = format!("{:.0}%", stats.memory_pct);
-            let gpu_text = stats
+            let (gpu_pct, gpu_name, gpu_mem_text) = stats
                 .gpu
                 .as_ref()
                 .map(|gpu| {
                     let pct = if gpu.total_mb > 0 {
-                        gpu.used_mb as f64 * 100.0 / gpu.total_mb as f64
+                        (gpu.used_mb as f64 * 100.0 / gpu.total_mb as f64) as f32
                     } else {
                         0.0
                     };
-                    format!("GPU {pct:.0}%")
+                    (pct, gpu.name.clone(), format_gpu_mem(gpu.used_mb, gpu.total_mb))
                 })
-                .unwrap_or_else(|| "GPU —".into());
+                .unwrap_or_else(|| (0.0, String::new(), String::new()));
             let os_version = stats.os_version;
             let weak = weak.clone();
             let _ = slint::invoke_from_event_loop(move || {
                 if let Some(ui) = weak.upgrade() {
                     ui.set_os_version(os_version.into());
+                    ui.set_cpu_pct(cpu_pct);
+                    ui.set_ram_pct(ram_pct);
+                    ui.set_gpu_pct(gpu_pct);
+                    ui.set_gpu_name(gpu_name.into());
+                    ui.set_gpu_mem_text(gpu_mem_text.into());
                     ui.set_cpu_text(cpu_text.into());
                     ui.set_ram_text(ram_text.into());
-                    ui.set_gpu_text(gpu_text.into());
                 }
             });
             wait_or_stop(&stop, Duration::from_secs(5));
         }
     })
+}
+
+fn format_gpu_mem(used_mb: u64, total_mb: u64) -> String {
+    fn fmt_mb(mb: u64) -> String {
+        if mb >= 1024 {
+            format!("{:.1} GB", mb as f64 / 1024.0)
+        } else {
+            format!("{mb} MB")
+        }
+    }
+    format!("{} / {}", fmt_mb(used_mb), fmt_mb(total_mb))
 }
 
 fn spawn_process_worker(
