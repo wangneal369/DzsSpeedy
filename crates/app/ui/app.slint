@@ -161,9 +161,8 @@ component StatRing inherits Rectangle {
     height: 32px;
     width: 28px + 7px + min(root.caption-max-width, max(value-text.preferred-width, cap-text.preferred-width));
     property <float> clamped-pct: clamp(root.pct, 0, 100);
-    property <angle> end-angle: root.clamped-pct * 3.6deg - 90deg;
-    property <float> end-rad: (root.end-angle / 1deg) * 0.01745329252;
-    property <string> ring-commands: "M 14 3.5 A 10.5 10.5 0 " + (root.clamped-pct > 50 ? "1" : "0") + " 1 " + (14 + 10.5 * sin(root.end-angle)).to-fixed(3) + " " + (14 - 10.5 * cos(root.end-angle)).to-fixed(3);
+    property <angle> sweep-angle: root.clamped-pct * 3.6deg;
+    property <string> ring-commands: "M 14 3.5 A 10.5 10.5 0 " + (root.clamped-pct > 50 ? "1" : "0") + " 1 " + (14 + 10.5 * sin(root.sweep-angle)).to-fixed(3) + " " + (14 - 10.5 * cos(root.sweep-angle)).to-fixed(3);
 
     ring := Rectangle {
         x: 0;
@@ -173,6 +172,8 @@ component StatRing inherits Rectangle {
         Path {
             width: parent.width;
             height: parent.height;
+            viewbox-x: 0;
+            viewbox-y: 0;
             viewbox-width: 28;
             viewbox-height: 28;
             fill: transparent;
@@ -183,6 +184,8 @@ component StatRing inherits Rectangle {
         if root.clamped-pct >= 99.8 : Path {
             width: parent.width;
             height: parent.height;
+            viewbox-x: 0;
+            viewbox-y: 0;
             viewbox-width: 28;
             viewbox-height: 28;
             fill: transparent;
@@ -194,6 +197,8 @@ component StatRing inherits Rectangle {
         if root.clamped-pct > 0.3 && root.clamped-pct < 99.8 : Path {
             width: parent.width;
             height: parent.height;
+            viewbox-x: 0;
+            viewbox-y: 0;
             viewbox-width: 28;
             viewbox-height: 28;
             fill: transparent;
