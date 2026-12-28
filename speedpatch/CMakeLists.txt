@@ -7,16 +7,11 @@ set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-# 判断 32 位还是 64 位
-if(CMAKE_SIZEOF_VOID_P EQUAL 8)
-    set(ARCH_SUFFIX "64")
-elseif(CMAKE_SIZEOF_VOID_P EQUAL 4)
-    set(ARCH_SUFFIX "32")
-else()
-    message(FATAL_ERROR "Unknown pointer size: ${CMAKE_SIZEOF_VOID_P}")
+if(NOT CMAKE_SIZEOF_VOID_P EQUAL 4)
+    message(FATAL_ERROR "speedpatch only supports 32-bit (Win32) builds")
 endif()
 
-set(TARGET_NAME "speedpatch${ARCH_SUFFIX}")
+set(TARGET_NAME "speedpatch32")
 
 # MinHook 静态库
 add_library(minhook STATIC
@@ -49,7 +44,7 @@ target_compile_definitions(${TARGET_NAME} PRIVATE SPEEDPATCH_LIBRARY _CRT_SECURE
 if(MSVC)
     target_compile_options(${TARGET_NAME} PRIVATE /EHsc)
 endif()
-if(MSVC AND CMAKE_SIZEOF_VOID_P EQUAL 4)
+if(MSVC)
     target_link_options(${TARGET_NAME} PRIVATE
         "/EXPORT:SP_HookProc=_SP_HookProc@12"
         "/EXPORT:SP_Initialize=_SP_Initialize@4"

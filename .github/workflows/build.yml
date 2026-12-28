@@ -13,6 +13,10 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  CARGO_TERM_COLOR: always
+  RUST_TARGET: i686-pc-windows-msvc
+
 jobs:
   build:
     runs-on: windows-latest
@@ -21,15 +25,8 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v5
 
-      - name: Setup Node.js
-        uses: actions/setup-node@v5
-        with:
-          node-version: 24
-          cache: npm
-          cache-dependency-path: package-lock.json
-
-      - name: Setup Rust targets
-        run: rustup target add i686-pc-windows-msvc
+      - name: Setup Rust target
+        run: rustup target add ${{ env.RUST_TARGET }}
 
       - name: Cache Cargo registry
         uses: actions/cache@v5
@@ -37,12 +34,10 @@ jobs:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
-          key: cargo-${{ runner.os }}-${{ hashFiles('src-tauri/Cargo.lock') }}
+          key: cargo-${{ runner.os }}-i686-${{ hashFiles('Cargo.lock', 'crates/*/Cargo.toml') }}
           restore-keys: |
+            cargo-${{ runner.os }}-i686-
             cargo-${{ runner.os }}-
-
-      - name: Install frontend dependencies
-        run: npm ci
 
       - name: Resolve version
         id: version
@@ -51,7 +46,11 @@ jobs:
           if ($env:GITHUB_REF_TYPE -eq 'tag') {
             $version = $env:GITHUB_REF_NAME -replace '^v', ''
           } else {
-            $version = (Get-Content src-tauri/tauri.conf.json -Raw | ConvertFrom-Json).version
+            $cargo = Get-Content crates/app/Cargo.toml -Raw
+            if ($cargo -notmatch '(?m)^version\s*=\s*"([^"]+)"') {
+              throw 'Could not read version from crates/app/Cargo.toml'
+            }
+            $version = $Matches[1]
           }
 
           if ($version -notmatch '^\d+\.\d+\.\d+$') {
@@ -66,31 +65,20 @@ jobs:
         env:
           RELEASE_VERSION: ${{ steps.version.outputs.version }}
         run: |
-          $version = $env:RELEASE_VERSION
-
-          $tauriPath = 'src-tauri/tauri.conf.json'
-          $tauri = Get-Content $tauriPath -Raw | ConvertFrom-Json
-          $tauri.version = $version
-          $tauri | ConvertTo-Json -Depth 100 | Set-Content $tauriPath -Encoding utf8
-
-          $packagePath = 'package.json'
-          $package = Get-Content $packagePath -Raw | ConvertFrom-Json
-          $package.version = $version
-          $package | ConvertTo-Json -Depth 100 | Set-Content $packagePath -Encoding utf8
-
-          $cargoPath = 'src-tauri/Cargo.toml'
+          $cargoPath = 'crates/app/Cargo.toml'
           $cargo = Get-Content $cargoPath -Raw
-          $cargo = [regex]::Replace($cargo, '(?m)^version = "[^"]+"', ('version = "' + $version + '"'), 1)
+          $cargo = [regex]::Replace($cargo, '(?m)^version\s*=\s*"[^"]+"', ('version = "' + $env:RELEASE_VERSION + '"'), 1)
           Set-Content $cargoPath $cargo -Encoding utf8
 
       - name: Install osslsigncode
         shell: pwsh
         run: choco install osslsigncode -y --no-progress
 
-      - name: Build (unbundled, produces DLLs/EXEs)
-        run: npx tauri build --no-bundle
+      - name: Build 32-bit release
+        shell: pwsh
+        run: cargo build --release --target ${{ env.RUST_TARGET }}
 
-      - name: Sign speedpatch DLLs
+      - name: Stage and sign speedpatch32.dll
         shell: pwsh
         env:
           SIGN_PFX_B64: ${{ secrets.DZSSPEED_SIGN_PFX }}
@@ -100,69 +88,107 @@ jobs:
           if (-not $env:SIGN_PFX_B64 -or -not $env:SIGN_PASS) {
             throw 'Missing DZSSPEED_SIGN_PFX / DZSSPEED_SIGN_PASS secrets'
           }
+          $releaseDir = "target/${{ env.RUST_TARGET }}/release"
+          $exe = Join-Path $releaseDir 'DzsSpeedy.exe'
+          $dll = Join-Path $releaseDir 'speedpatch32.dll'
+          if (-not (Test-Path $exe)) { throw "missing built executable: $exe" }
+          if (-not (Test-Path $dll)) { throw "missing built DLL: $dll" }
+
+          $stage = 'target/package'
+          New-Item -ItemType Directory -Force -Path $stage | Out-Null
+          Copy-Item $exe (Join-Path $stage 'DzsSpeedy.exe') -Force
+          $stagedDll = Join-Path $stage 'speedpatch32.dll'
+          Copy-Item $dll $stagedDll -Force
+          Copy-Item 'installer/dzsspeedy-root.cer' (Join-Path $stage 'dzsspeedy-root.cer') -Force
+
           $pfx = Join-Path $env:RUNNER_TEMP 'dzsspeedy-sign.pfx'
           [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:SIGN_PFX_B64))
-          # Sign both locations: target/release (portable zip) and binaries
-          # (the MSI bundles binaries/*).
-          $targets = @()
-          foreach ($dll in 'speedpatch32.dll', 'speedpatch64.dll') {
-            $targets += "src-tauri/target/release/$dll"
-            $targets += "src-tauri/binaries/$dll"
-          }
-          foreach ($src in $targets) {
-            if (-not (Test-Path $src)) { throw "missing built DLL: $src" }
-            $out = "$src.signed"
-            & osslsigncode sign -pkcs12 $pfx -pass $env:SIGN_PASS -h sha256 -in $src -out $out
-            if ($LASTEXITCODE -ne 0) { throw "osslsigncode failed for $src" }
-            Move-Item $out $src -Force
-            $st = (Get-AuthenticodeSignature $src)
-            # The CI runner does not trust our root yet, so the status here is
-            # UnknownError (chain incomplete) even though the signature block is
-            # valid; the MSI installs the root on the user machine. Fail only if
-            # the signature block is actually absent.
-            if ($st.Status -eq 'NotSigned' -or -not $st.SignerCertificate) {
-              throw "signature block missing after signing: $src ($($st.Status))"
-            }
-            "signed $src -> $($st.Status)"
-          }
+          $signedOut = "$stagedDll.signed"
+          & osslsigncode sign -pkcs12 $pfx -pass $env:SIGN_PASS -h sha256 -in $stagedDll -out $signedOut
+          if ($LASTEXITCODE -ne 0) { throw "osslsigncode failed for $stagedDll" }
+          Move-Item $signedOut $stagedDll -Force
+          Remove-Item $pfx -Force -ErrorAction SilentlyContinue
 
-      - name: Build MSI (keep signed DLLs)
-        # A second plain `tauri build` reruns the build script (beforeBuildCommand
-        # rewrites dist/, tauri-build reruns, build.rs copies the DLLs again) and
-        # would overwrite the signed DLLs with unsigned ones. The env var makes
-        # build.rs skip every DLL copy, so the already-signed artifacts are kept.
+          $st = Get-AuthenticodeSignature $stagedDll
+          if ($st.Status -eq 'NotSigned' -or -not $st.SignerCertificate) {
+            throw "signature block missing after signing: $stagedDll ($($st.Status))"
+          }
+          "signed $stagedDll -> $($st.Status)"
+
+      - name: Setup WiX Toolset
+        shell: pwsh
+        run: |
+          $wixDir = Join-Path $env:RUNNER_TEMP 'wix3112'
+          $wixZip = "$wixDir.zip"
+          Invoke-WebRequest -Uri 'https://github.com/wixtoolset/wix3/releases/download/wix3112rtm/wix311-binaries.zip' -OutFile $wixZip
+          Expand-Archive $wixZip -DestinationPath $wixDir -Force
+          if (-not (Test-Path (Join-Path $wixDir 'candle.exe'))) {
+            throw "candle.exe not found in $wixDir"
+          }
+          "WIX_BIN=$wixDir" >> $env:GITHUB_ENV
+
+      - name: Build MSI installer
+        shell: pwsh
         env:
+          RELEASE_VERSION: ${{ steps.version.outputs.version }}
           DZSSPEED_SKIP_DLL_COPY: '1'
-          # surface light.exe stdout/stderr (bundler logs it at debug level)
-          RUST_LOG: tauri_bundler=debug
-        run: npx tauri build --bundles msi
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $stage = (Resolve-Path 'target/package').Path
+          $wixOut = 'target/wix'
+          New-Item -ItemType Directory -Force -Path $wixOut | Out-Null
+          & "$env:WIX_BIN\candle.exe" -nologo -arch x86 `
+            -dProductVersion="$env:RELEASE_VERSION" `
+            -dBinDir="$stage" `
+            -dRepoRoot="$pwd" `
+            -out "$wixOut\" `
+            installer\DzsSpeedy.wxs installer\root-cert.wxs
+          if ($LASTEXITCODE -ne 0) { throw "candle failed (exit $LASTEXITCODE)" }
+
+          $msi = "target/package/DzsSpeedy-$env:RELEASE_VERSION-x86.msi"
+          & "$env:WIX_BIN\light.exe" -nologo -out $msi `
+            "$wixOut/DzsSpeedy.wixobj" "$wixOut/root-cert.wixobj"
+          if ($LASTEXITCODE -ne 0) { throw "light failed (exit $LASTEXITCODE)" }
+          "built $msi"
 
       - name: Package portable release
         shell: pwsh
         env:
           RELEASE_VERSION: ${{ steps.version.outputs.version }}
+          DZSSPEED_SKIP_DLL_COPY: '1'
         run: |
-          $output = "src-tauri/target/release/DzsSpeedy-$env:RELEASE_VERSION-portable.zip"
+          $ErrorActionPreference = 'Stop'
+          $stage = (Resolve-Path 'target/package').Path
+          $zipPath = Join-Path $stage "DzsSpeedy-$env:RELEASE_VERSION-portable.zip"
           Compress-Archive -Path @(
-            'src-tauri/target/release/DzsSpeedy.exe',
-            'src-tauri/target/release/bridge32.exe',
-            'src-tauri/target/release/bridge64.exe',
-            'src-tauri/target/release/speedpatch32.dll',
-            'src-tauri/target/release/speedpatch64.dll'
-          ) -DestinationPath $output -Force
+            (Join-Path $stage 'DzsSpeedy.exe'),
+            (Join-Path $stage 'speedpatch32.dll')
+          ) -DestinationPath $zipPath -Force
+
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $archive = [System.IO.Compression.ZipFile]::OpenRead($zipPath)
+          try {
+            $entries = @($archive.Entries | ForEach-Object { $_.FullName })
+          } finally {
+            $archive.Dispose()
+          }
+          "portable zip entries: $($entries -join ', ')"
+          if ($entries.Count -ne 2 -or $entries -notcontains 'DzsSpeedy.exe' -or $entries -notcontains 'speedpatch32.dll') {
+            throw "unexpected portable zip contents: $($entries -join ', ')"
+          }
 
       - name: Upload MSI artifact
         uses: actions/upload-artifact@v4
         with:
           name: DzsSpeedy-${{ steps.version.outputs.version }}-msi
-          path: src-tauri/target/release/bundle/msi/*.msi
+          path: target/package/DzsSpeedy-${{ steps.version.outputs.version }}-x86.msi
           if-no-files-found: error
 
       - name: Upload portable artifact
         uses: actions/upload-artifact@v4
         with:
           name: DzsSpeedy-${{ steps.version.outputs.version }}-portable
-          path: src-tauri/target/release/DzsSpeedy-${{ steps.version.outputs.version }}-portable.zip
+          path: target/package/DzsSpeedy-${{ steps.version.outputs.version }}-portable.zip
           if-no-files-found: error
 
       - name: Publish GitHub Release
@@ -172,5 +198,5 @@ jobs:
           name: DzsSpeedy v${{ steps.version.outputs.version }}
           generate_release_notes: true
           files: |
-            src-tauri/target/release/bundle/msi/*.msi
-            src-tauri/target/release/DzsSpeedy-${{ steps.version.outputs.version }}-portable.zip
+            target/package/DzsSpeedy-${{ steps.version.outputs.version }}-x86.msi
+            target/package/DzsSpeedy-${{ steps.version.outputs.version }}-portable.zip

@@ -4,9 +4,9 @@ use std::path::PathBuf;
 
 fn main() {
     println!("cargo:rerun-if-changed=ui/app.slint");
-    println!("cargo:rerun-if-changed=../../../src-tauri/icons/icon.png");
-    println!("cargo:rerun-if-changed=../../../src-tauri/icons/icon.ico");
-    println!("cargo:rerun-if-changed=../../../src-tauri/windows/app.manifest");
+    println!("cargo:rerun-if-changed=../../../assets/icons/icon.png");
+    println!("cargo:rerun-if-changed=../../../assets/icons/icon.ico");
+    println!("cargo:rerun-if-changed=../../../installer/app.manifest");
 
     slint_build::compile_with_config(
         "ui/app.slint",
@@ -20,8 +20,8 @@ fn main() {
 
     let manifest_dir = PathBuf::from(env::var("CARGO_MANIFEST_DIR").unwrap());
     let repo_root = manifest_dir.join("../..");
-    let manifest = repo_root.join("src-tauri/windows/app.manifest");
-    let icon = repo_root.join("src-tauri/icons/icon.ico");
+    let manifest = repo_root.join("installer/app.manifest");
+    let icon = repo_root.join("assets/icons/icon.ico");
     let out_dir = PathBuf::from(env::var("OUT_DIR").unwrap());
     let rc_path = out_dir.join("dzsspeedy.rc");
     let rc = format!(

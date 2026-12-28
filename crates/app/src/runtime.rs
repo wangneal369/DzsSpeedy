@@ -34,7 +34,7 @@ use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
 use crate::{AppText, AppWindow, ModuleRow, ProcessRow};
 
 const GITHUB_URL: &str = "https://github.com/wangneal369/DzsSpeedy";
-const APP_ICON_PNG: &[u8] = include_bytes!("../../../src-tauri/icons/icon.png");
+const APP_ICON_PNG: &[u8] = include_bytes!("../../../assets/icons/icon.png");
 const TRAY_SHOW_ID: &str = "dzs-show";
 const TRAY_QUIT_ID: &str = "dzs-quit";
 

@@ -40,7 +40,7 @@
   <a href="https://github.com/wangneal369/DzsSpeedy/commits">
     <img src="https://img.shields.io/github/commit-activity/m/wangneal369/DzsSpeedy?style=for-the-badge" alt="Commit Activity">
   </a>
-  <img src="https://img.shields.io/badge/language-Rust%20%2F%20C%2B%2B%20%2F%20TypeScript-blue?style=for-the-badge">
+  <img src="https://img.shields.io/badge/language-Rust%20%2F%20C%2B%2B-blue?style=for-the-badge">
   <img src="https://img.shields.io/badge/License-GPLv3-green.svg?style=for-the-badge">
   <br/>
 </p>
@@ -57,8 +57,9 @@
 
 # 🚀 Features
 - Quick speed adjustment
-- Modern UI
-- Supports both x86 and x64 platform processes
+- Native Slint dark-gold UI (pure Rust, no WebView2)
+- 32-bit single-process architecture: direct in-process injection with no resident bridge processes
+- Focused on accelerating 32-bit (x86) Windows game processes
 - No kernel intrusion — Ring-3 level hooking, does not tamper with the system kernel
 
 
@@ -79,14 +80,15 @@ Visit the [Releases page](https://github.com/wangneal369/DzsSpeedy/releases) to 
 
 
 # 💻 System Requirements
-- OS: Windows 10 or later
-- Platform: x86 (32-bit) and x64 (64-bit)
+- OS: Windows 10 or later (64-bit Windows runs the 32-bit app)
+- App binary: native 32-bit x86 (`i686-pc-windows-msvc`)
+- Supported target processes: 32-bit (x86) processes only; 64-bit target injection is not supported
 
 
 # 📝 Usage
 1. Launch DzsSpeedy
 2. Run the target game (DZS · Dou Zhan Shen) you want to speed up
-<img src="public/dzs-bg.png" width="50%">
+<img src="assets/dzs-bg.png" width="50%">
 
 3. Select the game process and adjust the speed multiplier in the DzsSpeedy interface
 <img src="https://github.com/user-attachments/assets/9cd56353-1906-44c5-ba29-b5b4d2db2b80" width="50%"/>
@@ -95,19 +97,37 @@ Visit the [Releases page](https://github.com/wangneal369/DzsSpeedy/releases) to 
 
 <video src="https://github.com/user-attachments/assets/7c75e37d-bc7a-4639-89a0-a34a21676cba" width="70%"></video>
 
-# 🔧 How It Works
+# 🔧 How It Works & Building
+
+Architecture: 32-bit single-process Rust + [Slint](https://slint.dev/) GUI + C++/MinHook `speedpatch32.dll`. The main process injects directly in-process via `LoadLibraryW` and `SetWindowsHookExW(WH_GETMESSAGE)` and controls the speed multiplier through shared memory — no Node.js, no WebView2, and no resident bridge processes.
 
 Prerequisites:
-- [Node.js](https://nodejs.org/) 18+
-- [Rust](https://www.rust-lang.org/)
+- [Rust](https://www.rust-lang.org/) (with target `i686-pc-windows-msvc`: `rustup target add i686-pc-windows-msvc`)
 - [CMake](https://cmake.org/)
-- [Visual Studio](https://visualstudio.microsoft.com/) (with C++ desktop development workload)
+- [Visual Studio 2022](https://visualstudio.microsoft.com/) (with C++ desktop development workload)
 
-Build command:
+Build and test commands:
 
-``` powershell
-npm run tauri dev
+```powershell
+# Run workspace unit tests and 32-bit fixture32.exe end-to-end tests
+cargo test -j 4 --target i686-pc-windows-msvc --workspace -- --test-threads=1
+
+# Build Release binaries (DzsSpeedy.exe and speedpatch32.dll in target/i686-pc-windows-msvc/release/)
+cargo build --release -j 4 --target i686-pc-windows-msvc
+
+# Run (installer/app.manifest requires Administrator elevation)
+.\target\i686-pc-windows-msvc\release\DzsSpeedy.exe
 ```
+
+Local DLL signing (requires Administrator and `osslsigncode`):
+
+```powershell
+pwsh -File _tools/codesign/sign-speedpatch.ps1 -Dll target/i686-pc-windows-msvc/release/speedpatch32.dll
+```
+
+CI/release pipeline (`.github/workflows/build.yml`): on a `v*.*.*` tag push or `workflow_dispatch`, builds the 32-bit release, signs and verifies `speedpatch32.dll` with `osslsigncode` (`DZSSPEED_SIGN_PFX` / `DZSSPEED_SIGN_PASS`), and packages:
+- Portable zip `DzsSpeedy-<version>-portable.zip` containing only `DzsSpeedy.exe` and the signed `speedpatch32.dll`
+- WiX MSI `DzsSpeedy-<version>-x86.msi` bundling `DzsSpeedy.exe`, the signed `speedpatch32.dll`, and `dzsspeedy-root.cer` (installs the root cert into the trusted root store on install and removes it on uninstall)
 
 DzsSpeedy adjusts game speed by hooking the following Windows system time functions:
 
@@ -141,10 +161,8 @@ If you encounter any issues, please reach out via:
 DzsSpeedy is licensed under the GPL v3 license.
 
 # 🙏 Acknowledgments
-DzsSpeedy uses source code from the following projects. Thanks to the open-source community! If DzsSpeedy helps you, a Star is welcome!
 - [minhook](https://github.com/TsudaKageyu/minhook): For API hooking
-- [tauri](https://tauri.app/): GUI framework
-- [MUI](https://mui.com/): UI component library
+- [Slint](https://slint.dev/): Native Rust GUI framework
 
 Disclaimer: DzsSpeedy is intended for educational and research purposes only. Users assume all risks and liabilities associated with the use of this software. The author is not responsible for any loss or legal liability arising from the use of this software.
 

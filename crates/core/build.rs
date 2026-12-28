@@ -1,6 +1,4 @@
 //! Build only the 32-bit speedpatch32.dll (CMake -A Win32).
-//!
-//! Does not build bridge32.exe, bridge64.exe, or speedpatch64.dll.
 //! DZSSPEED_SKIP_DLL_COPY keeps a signed DLL in place.
 
 use std::env;
@@ -27,8 +25,8 @@ fn copy_if_changed(src: &PathBuf, dst: &PathBuf) -> io::Result<()> {
 }
 
 fn main() {
-    println!("cargo:rerun-if-changed=../../src-bridge/speedpatch/");
-    println!("cargo:rerun-if-changed=../../src-bridge/third_party/minhook/");
+    println!("cargo:rerun-if-changed=../../speedpatch/");
+    println!("cargo:rerun-if-changed=../../third_party/minhook/");
     println!("cargo:rerun-if-env-changed=DZSSPEED_SKIP_DLL_COPY");
     println!("cargo:rerun-if-env-changed=PROFILE");
     println!("cargo:rerun-if-env-changed=CMAKE");
@@ -47,8 +45,18 @@ fn main() {
     let profile = env::var("PROFILE").unwrap_or_else(|_| "debug".into());
     let build_type = if profile == "release" { "Release" } else { "Debug" };
     let manifest_dir = PathBuf::from(env::var("CARGO_MANIFEST_DIR").unwrap());
-    let project_dir = manifest_dir.join("../../src-bridge/speedpatch");
-    let out_root = manifest_dir.join("../../target/speedpatch32-build");
+    let project_dir = manifest_dir.join("../../speedpatch");
+    let target_root = env::var_os("CARGO_TARGET_DIR")
+        .map(PathBuf::from)
+        .map(|path| {
+            if path.is_absolute() {
+                path
+            } else {
+                manifest_dir.join("../..").join(path)
+            }
+        })
+        .unwrap_or_else(|| manifest_dir.join("../../target"));
+    let out_root = target_root.join("speedpatch32-build");
 
     // PATH can resolve cmake.exe to Visual Studio 2019, which has no
     // Visual Studio 17 2022 generator. Respect an explicit CMAKE override;
@@ -70,13 +78,15 @@ fn main() {
     }
 
     let profile_dir = if profile == "release" { "release" } else { "debug" };
-    let bin_dst = manifest_dir
-        .join("../../target")
+    let bin_dst = target_root
+        .join("i686-pc-windows-msvc")
         .join(profile_dir)
         .join("speedpatch32.dll");
-    copy_if_changed(&bin_src, &bin_dst).unwrap_or_else(|error| {
-        panic!("copy {} -> {} failed: {error}", bin_src.display(), bin_dst.display())
-    });
+    for dst in [&bin_dst, &target_root.join(profile_dir).join("speedpatch32.dll")] {
+        copy_if_changed(&bin_src, dst).unwrap_or_else(|error| {
+            panic!("copy {} -> {} failed: {error}", bin_src.display(), dst.display())
+        });
+    }
 
     let out_dir = PathBuf::from(env::var("OUT_DIR").unwrap());
     copy_if_changed(&bin_src, &out_dir.join("speedpatch32.dll")).unwrap_or_else(|error| {

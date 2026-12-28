@@ -40,7 +40,7 @@
   <a href="https://github.com/wangneal369/DzsSpeedy/commits">
     <img src="https://img.shields.io/github/commit-activity/m/wangneal369/DzsSpeedy?style=for-the-badge" alt="コミットアクティビティ">
   </a>
-  <img src="https://img.shields.io/badge/language-Rust%20%2F%20C%2B%2B%20%2F%20TypeScript-blue?style=for-the-badge">
+  <img src="https://img.shields.io/badge/language-Rust%20%2F%20C%2B%2B-blue?style=for-the-badge">
   <img src="https://img.shields.io/badge/License-GPLv3-green.svg?style=for-the-badge">
   <br/>
 </p>
@@ -55,11 +55,12 @@
 </p>
 
 
-# 🚀 特徴
-- クイック速度調整
-- モダンなUI
-- x86 と x64 の両方のプラットフォームプロセスに対応
-- カーネル侵入なし — Ring-3 レベルのフック、システムカーネルを改変しません
+# 🚀 機能
+- 素早い速度調整
+- Slint ネイティブ UI（純 Rust、WebView2 不要）
+- 常駐ブリッジ不要の 32 ビット単一プロセス構成
+- 32 ビット（x86）Windows ゲームプロセス専用
+- カーネルに侵入しない Ring 3 レベルのフック
 
 
 # 💾 インストール
@@ -78,15 +79,16 @@ dzsspeedy
 [リリースページ](https://github.com/wangneal369/DzsSpeedy/releases)にアクセスして最新バージョンをダウンロードしてください。
 
 
-# 💻 システム要件
-- OS: Windows 10 以上
-- プラットフォーム: x86（32ビット）および x64（64ビット）
+# 💻 動作環境
+- OS: Windows 10 以降
+- 本体: ネイティブ 32 ビット x86（`i686-pc-windows-msvc`）
+- 対象プロセス: 32 ビット（x86）のみ（64 ビットプロセスへの注入は非対応）
 
 
 # 📝 使い方
 1. DzsSpeedy を起動
 2. 加速したいターゲットゲーム（斗战神/DZS）を実行
-<img src="public/dzs-bg.png" width="50%">
+<img src="assets/dzs-bg.png" width="50%">
 
 3. ゲームプロセスを選択し、DzsSpeedy インターフェースで速度倍率を調整
 <img src="https://github.com/user-attachments/assets/9cd56353-1906-44c5-ba29-b5b4d2db2b80" width="50%"/>
@@ -95,21 +97,26 @@ dzsspeedy
 
 <video src="https://github.com/user-attachments/assets/7c75e37d-bc7a-4639-89a0-a34a21676cba" width="70%"></video>
 
-# 🔧 技術原理
+# 🔧 仕組みとビルド
 
-前提条件：
-- [Node.js](https://nodejs.org/) 18+
-- [Rust](https://www.rust-lang.org/)
+構成：32 ビット単一プロセスの Rust + [Slint](https://slint.dev/) GUI + C++/MinHook `speedpatch32.dll`。Node.js・WebView2・常駐ブリッジは使用しません。
+
+必要条件：
+- [Rust](https://www.rust-lang.org/)（`rustup target add i686-pc-windows-msvc`）
 - [CMake](https://cmake.org/)
-- [Visual Studio](https://visualstudio.microsoft.com/)（C++ デスクトップ開発ワークロードを含む）
+- [Visual Studio 2022](https://visualstudio.microsoft.com/)（C++ デスクトップ開発）
 
-ビルドコマンド：
+ビルド・テスト・ローカル署名：
 
-``` powershell
-npm run tauri dev
+```powershell
+cargo test -j 4 --target i686-pc-windows-msvc --workspace -- --test-threads=1
+cargo build --release -j 4 --target i686-pc-windows-msvc
+pwsh -File _tools/codesign/sign-speedpatch.ps1 -Dll target/i686-pc-windows-msvc/release/speedpatch32.dll
 ```
 
-DzsSpeedy は以下の Windows システム時間関数をフックすることでゲーム速度を調整します：
+CI（`.github/workflows/build.yml`）は、ポータブル ZIP（`DzsSpeedy.exe` と署名済み `speedpatch32.dll` のみ）と、ルート証明書 `dzsspeedy-root.cer` を組み込んだ WiX MSI（`DzsSpeedy.exe`・署名済み `speedpatch32.dll`・`dzsspeedy-root.cer`）を生成します。
+
+DzsSpeedy は以下の Windows システム時刻関数をフックしてゲーム速度を調整します：
 
 | 関数 | ライブラリ | 機能 |
 |----------|---------|---------|
@@ -141,10 +148,8 @@ DzsSpeedy は以下の Windows システム時間関数をフックすること�
 DzsSpeedy は GPL v3 ライセンスに基づいています。
 
 # 🙏 謝辞
-DzsSpeedy は以下のプロジェクトのソースコードを使用しています。オープンソースコミュニティに感謝します！DzsSpeedy がお役に立ったら、Star をお願いします！
-- [minhook](https://github.com/TsudaKageyu/minhook): APIフック用
-- [tauri](https://tauri.app/): GUI
-- [MUI](https://mui.com/): UIコンポーネントライブラリ
+- [minhook](https://github.com/TsudaKageyu/minhook): API フック用
+- [Slint](https://slint.dev/): GUI フレームワーク
 
 免責事項: DzsSpeedy は教育および研究目的のみを目的としています。ユーザーは本ソフトウェアの使用に関連するすべてのリスクと責任を負うものとします。作者は本ソフトウェアの使用に起因するいかなる損失または法的責任についても責任を負いません。
 

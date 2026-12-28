@@ -6,8 +6,8 @@
 # is allowed. No commercial certificate needed.
 #
 # Usage: sign-speedpatch.ps1 [-Dll <path>...] [-Years <int>] [-OutDir <dir>]
-#   Defaults: signs speedpatch32.dll + speedpatch64.dll in the DzsSpeedy
-#   install dir; stores keys under _tools\codesign\.
+#   Defaults: signs the 32-bit release target/i686-pc-windows-msvc/release/speedpatch32.dll;
+#   stores keys under _tools\codesign\.
 # Requires: admin (LocalMachine\Root import), osslsigncode on PATH.
 param(
     [string[]]$Dll,
@@ -16,9 +16,9 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 
-$installDir = 'D:\Program Files\DzsSpeedy'
 if (-not $Dll -or $Dll.Count -eq 0) {
-    $Dll = @((Join-Path $installDir 'speedpatch32.dll'), (Join-Path $installDir 'speedpatch64.dll'))
+    $repoRoot = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
+    $Dll = @((Join-Path $repoRoot 'target\i686-pc-windows-msvc\release\speedpatch32.dll'))
 }
 
 New-Item -ItemType Directory -Force -Path $OutDir | Out-Null

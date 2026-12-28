@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<?ifndef ProductVersion?>
+  <?define ProductVersion="0.1.0"?>
+<?endif?>
+<?ifndef BinDir?>
+  <?define BinDir="target\package"?>
+<?endif?>
+<?ifndef RepoRoot?>
+  <?define RepoRoot="."?>
+<?endif?>
+
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+  <Product Id="*"
+           Name="DzsSpeedy"
+           Language="2052"
+           Version="$(var.ProductVersion)"
+           Manufacturer="wangneal"
+           UpgradeCode="A7B7C9E4-2F1A-4C8B-9D3E-5F6A7B8C9D01">
+
+    <Package InstallerVersion="500"
+             Compressed="yes"
+             InstallScope="perMachine"
+             Platform="x86" />
+
+    <MajorUpgrade DowngradeErrorMessage="A newer version of DzsSpeedy is already installed." />
+
+    <MediaTemplate EmbedCab="yes" />
+
+    <Icon Id="DzsSpeedyIcon" SourceFile="$(var.RepoRoot)\assets\icons\icon.ico" />
+    <Property Id="ARPPRODUCTICON" Value="DzsSpeedyIcon" />
+    <Property Id="ARPHELPLINK" Value="https://github.com/wangneal369/DzsSpeedy" />
+
+    <Directory Id="TARGETDIR" Name="SourceDir">
+      <Directory Id="ProgramFilesFolder">
+        <Directory Id="INSTALLDIR" Name="DzsSpeedy" />
+      </Directory>
+    </Directory>
+
+    <DirectoryRef Id="INSTALLDIR">
+      <Component Id="DzsSpeedyApp" Guid="3D4E5F60-7A8B-4C9D-8E0F-1A2B3C4D5E6F" Win64="no">
+        <File Id="DzsSpeedyExe"
+              Name="DzsSpeedy.exe"
+              Source="$(var.BinDir)\DzsSpeedy.exe"
+              KeyPath="yes" />
+        <File Id="Speedpatch32Dll"
+              Name="speedpatch32.dll"
+              Source="$(var.BinDir)\speedpatch32.dll"
+              KeyPath="no" />
+      </Component>
+
+      <Component Id="DzsRootCertFile" Guid="4E5F6071-8B9C-4D0E-9F1A-2B3C4D5E6F70" Win64="no">
+        <File Id="DzsRootCertCer"
+              Name="dzsspeedy-root.cer"
+              Source="$(var.BinDir)\dzsspeedy-root.cer"
+              KeyPath="yes" />
+      </Component>
+    </DirectoryRef>
+
+    <Feature Id="MainFeature" Title="DzsSpeedy" Level="1">
+      <ComponentRef Id="DzsSpeedyApp" />
+      <ComponentRef Id="DzsRootCertFile" />
+      <ComponentGroupRef Id="DzsRootCert" />
+    </Feature>
+  </Product>
+</Wix>
