@@ -31,6 +31,7 @@ fn main() {
     println!("cargo:rerun-if-changed=../../src-bridge/third_party/minhook/");
     println!("cargo:rerun-if-env-changed=DZSSPEED_SKIP_DLL_COPY");
     println!("cargo:rerun-if-env-changed=PROFILE");
+    println!("cargo:rerun-if-env-changed=CMAKE");
 
     let target_arch = env::var("CARGO_CFG_TARGET_ARCH").unwrap_or_default();
     if target_arch != "x86" {
@@ -50,10 +51,12 @@ fn main() {
     let out_root = manifest_dir.join("../../target/speedpatch32-build");
 
     // PATH can resolve cmake.exe to Visual Studio 2019, which has no
-    // Visual Studio 17 2022 generator. vswhere -latest returns the 2022 cmake.
-    // cmake::Config reads CMAKE from this process. The i686 target adds -A Win32.
-    let cmake_exe = visual_studio_cmake();
-    env::set_var("CMAKE", &cmake_exe);
+    // Visual Studio 17 2022 generator. Respect an explicit CMAKE override;
+    // otherwise query vswhere -latest (across ProgramFiles(x86) and common
+    // install drives) for the 2022 cmake, falling back to cmake on PATH.
+    if let Some(cmake_exe) = find_cmake() {
+        env::set_var("CMAKE", &cmake_exe);
+    }
     let dst = cmake::Config::new(&project_dir)
         .out_dir(&out_root)
         .target("i686-pc-windows-msvc")
@@ -82,36 +85,53 @@ fn main() {
     println!("cargo:rustc-env=SPEEDPATCH32_DLL={}", bin_dst.display());
 }
 
-fn visual_studio_cmake() -> PathBuf {
-    let vswhere = PathBuf::from(
-        r"C:\Program Files (x86)\Microsoft Visual Studio\Installer\vswhere.exe",
-    );
-    let output = std::process::Command::new(&vswhere)
-        .args([
-            "-latest",
-            "-products",
-            "*",
-            "-requires",
-            "Microsoft.VisualStudio.Component.VC.Tools.x86.x64",
-            "-find",
-            r"Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin\cmake.exe",
-        ])
-        .output()
-        .unwrap_or_else(|error| panic!("vswhere failed to start: {error}"));
-    if !output.status.success() {
-        panic!(
-            "vswhere failed: {}",
-            String::from_utf8_lossy(&output.stderr)
+fn find_vswhere() -> Option<PathBuf> {
+    let mut candidates = Vec::new();
+    if let Some(pf86) = env::var_os("ProgramFiles(x86)") {
+        candidates.push(
+            PathBuf::from(pf86).join(r"Microsoft Visual Studio\Installer\vswhere.exe"),
         );
     }
-    let found = String::from_utf8_lossy(&output.stdout)
-        .lines()
-        .map(str::trim)
-        .find(|line| line.to_ascii_lowercase().ends_with("cmake.exe"))
-        .map(PathBuf::from);
-    match found {
-        Some(path) if path.is_file() => path,
-        Some(path) => panic!("vswhere cmake does not exist: {}", path.display()),
-        None => panic!("vswhere did not find a Visual Studio cmake with the x86 toolset"),
+    for drive in ["C", "D", "E"] {
+        candidates.push(PathBuf::from(format!(
+            r"{drive}:\Program Files (x86)\Microsoft Visual Studio\Installer\vswhere.exe"
+        )));
     }
+    candidates.into_iter().find(|path| path.is_file())
+}
+
+fn find_cmake() -> Option<PathBuf> {
+    if let Some(explicit) = env::var_os("CMAKE") {
+        let path = PathBuf::from(explicit);
+        if path.is_file() {
+            return Some(path);
+        }
+    }
+    if let Some(vswhere) = find_vswhere() {
+        let output = std::process::Command::new(&vswhere)
+            .args([
+                "-latest",
+                "-products",
+                "*",
+                "-requires",
+                "Microsoft.VisualStudio.Component.VC.Tools.x86.x64",
+                "-find",
+                r"Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin\cmake.exe",
+            ])
+            .output();
+        if let Ok(output) = output {
+            if output.status.success() {
+                if let Some(path) = String::from_utf8_lossy(&output.stdout)
+                    .lines()
+                    .map(str::trim)
+                    .find(|line| line.to_ascii_lowercase().ends_with("cmake.exe"))
+                    .map(PathBuf::from)
+                    .filter(|p| p.is_file())
+                {
+                    return Some(path);
+                }
+            }
+        }
+    }
+    None
 }
