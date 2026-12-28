@@ -396,18 +396,6 @@ fn install_callbacks(
     {
         let context = context.clone();
         let weak = weak.clone();
-        ui.on_only_32_bit_toggled(move || {
-            {
-                let mut state = context.lock();
-                state.filter.only_32_bit = !state.filter.only_32_bit;
-            }
-            refresh_ui(&context, &weak);
-        });
-    }
-
-    {
-        let context = context.clone();
-        let weak = weak.clone();
         let module_tx = module_tx.clone();
         ui.on_process_selected(move |pid| {
             let mut state = context.lock();
@@ -1326,7 +1314,6 @@ fn build_app_text(language: Language, settings: &SettingsState) -> AppText {
         process_title: translate(language, "process.title").into(),
         process_search: translate(language, "process.search").into(),
         process_asura: translate(language, "process.asura").into(),
-        process_only32: translate(language, "process.only32").into(),
         process_unsupported64: translate(language, "process.unsupported64").into(),
         process_col_pid: translate(language, "process.pid").into(),
         process_col_name: translate(language, "process.name").into(),
@@ -1441,7 +1428,6 @@ fn render_ui(ui: &AppWindow, context: &AppContext) {
     let language = Language::parse(&state.settings.language);
     ui.set_loading_processes(state.loading);
     ui.set_asura_active(state.filter.asura_only);
-    ui.set_only_32_bit(state.filter.only_32_bit);
     ui.set_error_message(state.error_message.clone().unwrap_or_default().into());
     ui.set_notice_message(state.notice_message.clone().unwrap_or_default().into());
     ui.set_notice_is_error(state.notice_is_error);

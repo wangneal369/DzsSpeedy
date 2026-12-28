@@ -21,7 +21,6 @@ struct AppText {
     process-title: string,
     process-search: string,
     process-asura: string,
-    process-only32: string,
     process-unsupported64: string,
     process-col-pid: string,
     process-col-name: string,
@@ -945,7 +944,6 @@ export component AppWindow inherits Window {
     in property <string> gpu-mem-text: "";
 
     in property <bool> asura-active: false;
-    in property <bool> only-32-bit: false;
     in property <string> process-count-text: "0 / 0";
     in property <bool> loading-processes: true;
     in property <[ProcessRow]> processes;
@@ -1010,7 +1008,6 @@ export component AppWindow inherits Window {
     callback preset-requested(int);
     callback search-edited(string);
     callback asura-toggled();
-    callback only-32-bit-toggled();
     callback process-selected(int);
     callback target-toggle-requested(int);
     callback target-retry-requested(int);
@@ -1494,11 +1491,6 @@ export component AppWindow inherits Window {
                                         label: root.text.process-asura;
                                         active: root.asura-active;
                                         clicked => { root.asura-toggled(); }
-                                    }
-                                    FilterChip {
-                                        label: root.text.process-only32;
-                                        active: root.only-32-bit;
-                                        clicked => { root.only-32-bit-toggled(); }
                                     }
                                 }
 
